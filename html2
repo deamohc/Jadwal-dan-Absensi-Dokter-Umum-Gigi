@@ -1,0 +1,2346 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard Absensi & Jadwal Dokter Klinik</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Inter', sans-serif; }
+        .custom-scrollbar::-webkit-scrollbar { width: 6px; height: 6px; }
+        .custom-scrollbar::-webkit-scrollbar-track { background: #f1f5f9; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 3px; }
+        .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 antialiased min-h-screen flex flex-col">
+
+    <!-- ==================== HEADER & NAVIGASI ==================== -->
+    <header class="bg-indigo-950 text-white shadow-lg sticky top-0 z-30">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-4">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-indigo-600 flex items-center justify-center text-white text-lg font-extrabold shadow-inner">
+                    <i class="fa-solid fa-stethoscope"></i>
+                </div>
+                <div>
+                    <h1 class="text-sm sm:text-base font-extrabold tracking-tight">Sistem Evaluasi Absensi &amp; Jadwal Dokter</h1>
+                    <p class="text-[11px] text-indigo-300 flex items-center gap-1.5">
+                        <span id="sync-status-dot" class="w-2 h-2 rounded-full bg-emerald-400 inline-block"></span>
+                        <span id="sync-status-text">Data Lokal Aktif</span>
+                    </p>
+                </div>
+            </div>
+
+            <!-- Navigasi Tab Utama -->
+            <nav class="flex items-center gap-1.5 bg-indigo-900/70 p-1 rounded-xl border border-indigo-800">
+                <button id="nav-tab-rekap" onclick="switchMainTab('rekap')" class="px-3.5 py-2 rounded-lg text-xs font-semibold transition flex items-center gap-2 bg-indigo-600 text-white shadow-sm">
+                    <i class="fa-solid fa-chart-pie"></i> Rekap &amp; Kinerja
+                </button>
+                <button id="nav-tab-jadwal" onclick="switchMainTab('jadwal')" class="px-3.5 py-2 rounded-lg text-xs font-semibold transition flex items-center gap-2 text-indigo-200 hover:text-white hover:bg-indigo-800/50">
+                    <i class="fa-solid fa-calendar-days"></i> Jadwal Tetap
+                </button>
+                <button id="nav-tab-audit" onclick="switchMainTab('audit')" class="px-3.5 py-2 rounded-lg text-xs font-semibold transition flex items-center gap-2 text-indigo-200 hover:text-white hover:bg-indigo-800/50">
+                    <i class="fa-solid fa-clipboard-check"></i> Audit Jadwal
+                    <span id="nav-audit-badge" class="hidden px-1.5 py-0.2 rounded-full bg-rose-500 text-white text-[10px] font-bold">0</span>
+                </button>
+            </nav>
+
+            <!-- Kontrol Periode & Sinkronisasi -->
+            <div class="flex flex-wrap items-center gap-2">
+                <div class="flex items-center bg-indigo-900/80 border border-indigo-700 rounded-lg px-2 py-1 text-xs">
+                    <select id="filter-month" onchange="changePeriod()" class="bg-transparent text-white font-semibold outline-none cursor-pointer pr-1">
+                        <option value="1" class="text-slate-900">Januari</option>
+                        <option value="2" class="text-slate-900">Februari</option>
+                        <option value="3" class="text-slate-900">Maret</option>
+                        <option value="4" class="text-slate-900">April</option>
+                        <option value="5" class="text-slate-900">Mei</option>
+                        <option value="6" class="text-slate-900">Juni</option>
+                        <option value="7" class="text-slate-900">Juli</option>
+                        <option value="8" class="text-slate-900">Agustus</option>
+                        <option value="9" class="text-slate-900">September</option>
+                        <option value="10" selected class="text-slate-900">Oktober</option>
+                        <option value="11" class="text-slate-900">November</option>
+                        <option value="12" class="text-slate-900">Desember</option>
+                    </select>
+                    <select id="filter-year" onchange="changePeriod()" class="bg-transparent text-indigo-200 font-semibold outline-none cursor-pointer border-l border-indigo-700 pl-1.5">
+                        <option value="2025" class="text-slate-900">2025</option>
+                        <option value="2026" selected class="text-slate-900">2026</option>
+                        <option value="2027" class="text-slate-900">2027</option>
+                    </select>
+                </div>
+
+                <button onclick="openSyncModal('absen')" class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-xs font-bold shadow-sm transition flex items-center gap-1.5">
+                    <i class="fa-solid fa-rotate"></i> Sinkronisasi / Template
+                </button>
+                <button onclick="openResetModal()" title="Reset Perubahan Lokal" class="p-1.5 bg-indigo-900 hover:bg-rose-600 text-indigo-200 hover:text-white rounded-lg text-xs transition border border-indigo-700">
+                    <i class="fa-solid fa-trash-can-arrow-up"></i>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- ==================== MAIN CONTENT ==================== -->
+    <main class="max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 flex-1 space-y-6">
+
+        <!-- ==================== SECTION 1: REKAP & KINERJA ABSENSI ==================== -->
+        <section id="section-rekap" class="space-y-6">
+            <!-- KPI Cards -->
+            <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+                    <div class="flex items-center justify-between">
+                        <p class="text-[11px] font-semibold text-slate-500 uppercase">Dokter Aktif</p>
+                        <span class="w-8 h-8 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center text-xs"><i class="fa-solid fa-user-doctor"></i></span>
+                    </div>
+                    <p id="stat-total-doctors" class="text-2xl font-extrabold text-slate-900 mt-1">0</p>
+                    <p class="text-[11px] text-slate-400 mt-0.5">Sesuai filter klinik &amp; poli</p>
+                </div>
+
+                <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+                    <div class="flex items-center justify-between">
+                        <p class="text-[11px] font-semibold text-slate-500 uppercase">Total Shift Hadir</p>
+                        <span class="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center text-xs"><i class="fa-solid fa-calendar-check"></i></span>
+                    </div>
+                    <p id="stat-total-shifts" class="text-2xl font-extrabold text-emerald-600 mt-1">0</p>
+                    <p class="text-[11px] text-slate-400 mt-0.5">Akumulasi sesi praktik</p>
+                </div>
+
+                <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+                    <div class="flex items-center justify-between">
+                        <p class="text-[11px] font-semibold text-slate-500 uppercase">Terlambat (&gt;10m)</p>
+                        <span class="w-8 h-8 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center text-xs"><i class="fa-solid fa-clock"></i></span>
+                    </div>
+                    <p id="stat-total-late" class="text-2xl font-extrabold text-amber-600 mt-1">0</p>
+                    <p class="text-[11px] text-slate-400 mt-0.5">Melewati toleransi 10 menit</p>
+                </div>
+
+                <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+                    <div class="flex items-center justify-between">
+                        <p class="text-[11px] font-semibold text-slate-500 uppercase">Pulang Lebih Awal</p>
+                        <span class="w-8 h-8 rounded-lg bg-purple-50 text-purple-600 flex items-center justify-center text-xs"><i class="fa-solid fa-person-walking-arrow-right"></i></span>
+                    </div>
+                    <p id="stat-total-early" class="text-2xl font-extrabold text-purple-600 mt-1">0</p>
+                    <p class="text-[11px] text-slate-400 mt-0.5">Sebelum jam selesai shift</p>
+                </div>
+            </div>
+
+            <!-- Charts Grid -->
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+                    <div class="flex items-center justify-between mb-3">
+                        <h3 class="text-xs font-bold text-slate-800">Kedisiplinan Shift per Klinik</h3>
+                        <span id="chart-period-badge-1" class="text-[10px] font-semibold px-2 py-0.5 rounded bg-slate-100 text-slate-600">Oktober 2026</span>
+                    </div>
+                    <div class="h-52">
+                        <canvas id="clinicDisciplineChart"></canvas>
+                    </div>
+                </div>
+
+                <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+                    <div class="flex items-center justify-between mb-3">
+                        <h3 class="text-xs font-bold text-slate-800">Kepatuhan Jadwal Tetap per Klinik (%)</h3>
+                        <span id="chart-period-badge-2" class="text-[10px] font-semibold px-2 py-0.5 rounded bg-slate-100 text-slate-600">Oktober 2026</span>
+                    </div>
+                    <div class="h-52">
+                        <canvas id="clinicComplianceChart"></canvas>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Filter Bar -->
+            <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm space-y-3">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div id="clinic-chips" class="flex flex-wrap gap-1.5"></div>
+                    <div class="flex items-center gap-2">
+                        <button onclick="exportRekapToExcel()" class="px-3 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-lg text-xs font-semibold transition flex items-center gap-1.5">
+                            <i class="fa-solid fa-file-excel"></i> Export Rekap (.xlsx)
+                        </button>
+                        <button onclick="openAddAttendanceModal()" class="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-semibold shadow-sm transition flex items-center gap-1.5">
+                            <i class="fa-solid fa-plus"></i> Input Shift Manual
+                        </button>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+                    <div class="relative">
+                        <i class="fa-solid fa-magnifying-glass absolute left-3 top-2.5 text-slate-400 text-xs"></i>
+                        <input type="text" id="search-input" oninput="renderApp()" placeholder="Cari nama dokter..." class="w-full pl-8 pr-3 py-2 border border-slate-300 rounded-lg text-xs focus:ring-2 focus:ring-indigo-500 outline-none">
+                    </div>
+                    <select id="filter-date" onchange="renderApp()" class="border border-slate-300 rounded-lg px-3 py-2 text-xs bg-white focus:ring-2 focus:ring-indigo-500 outline-none"></select>
+                    <select id="filter-position" onchange="renderApp()" class="border border-slate-300 rounded-lg px-3 py-2 text-xs bg-white focus:ring-2 focus:ring-indigo-500 outline-none">
+                        <option value="ALL">Semua Poli (Umum &amp; Gigi)</option>
+                        <option value="Dokter Umum">Dokter Umum</option>
+                        <option value="Dokter Gigi">Dokter Gigi</option>
+                    </select>
+                    <select id="filter-status" onchange="renderApp()" class="border border-slate-300 rounded-lg px-3 py-2 text-xs bg-white focus:ring-2 focus:ring-indigo-500 outline-none">
+                        <option value="ALL">Semua Status (Tetap &amp; Pengganti)</option>
+                        <option value="Tetap">Dokter Tetap</option>
+                        <option value="Pengganti">Dokter Pengganti</option>
+                    </select>
+                    <select id="filter-discipline" onchange="renderApp()" class="border border-slate-300 rounded-lg px-3 py-2 text-xs bg-white focus:ring-2 focus:ring-indigo-500 outline-none">
+                        <option value="ALL">Semua Evaluasi Kedisiplinan</option>
+                        <option value="LATE">Ada Keterlambatan (&gt;10m)</option>
+                        <option value="EARLY">Ada Pulang Lebih Awal</option>
+                        <option value="PUSKESMAS">Aturan Khusus Puskesmas (16.30)</option>
+                        <option value="NOTES">Memiliki Catatan Khusus</option>
+                    </select>
+                </div>
+            </div>
+
+            <!-- Main Attendance Table -->
+            <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+                <div class="px-5 py-3.5 bg-slate-900 text-white flex items-center justify-between">
+                    <h2 class="text-xs sm:text-sm font-bold flex items-center gap-2">
+                        <i class="fa-solid fa-table-list text-indigo-400"></i>
+                        Rekap Kehadiran &amp; Skor Kedisiplinan — <span id="table-period-title" class="text-indigo-300">Oktober 2026</span>
+                    </h2>
+                    <span id="table-row-count" class="text-[11px] bg-slate-800 text-slate-300 px-2.5 py-1 rounded-md font-semibold">Menampilkan 0 dokter</span>
+                </div>
+                <div class="overflow-x-auto custom-scrollbar">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="bg-slate-100 text-slate-600 text-[11px] uppercase tracking-wider border-b border-slate-200">
+                                <th class="py-3 px-4 text-center w-10">No</th>
+                                <th class="py-3 px-4">Nama Dokter</th>
+                                <th class="py-3 px-4">Poli</th>
+                                <th class="py-3 px-4">Status</th>
+                                <th class="py-3 px-4">Klinik</th>
+                                <th class="py-3 px-4 text-center">Kehadiran</th>
+                                <th class="py-3 px-4 text-center">On-Time Rate</th>
+                                <th class="py-3 px-4 text-center">Terlambat</th>
+                                <th class="py-3 px-4 text-center">Pulang Cepat</th>
+                                <th class="py-3 px-4">Catatan Operasional</th>
+                                <th class="py-3 px-4 text-center">Aksi</th>
+                            </tr>
+                        </thead>
+                        <tbody id="doctor-table-body" class="divide-y divide-slate-100"></tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- ==================== SECTION 2: JADWAL TETAP PRAKTIK ==================== -->
+        <section id="section-jadwal" class="hidden space-y-6">
+            <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm space-y-4">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                        <h2 class="text-sm font-bold text-slate-900">Master Jadwal Tetap Praktik Dokter (Senin – Minggu)</h2>
+                        <p class="text-xs text-slate-500">Klik tombol <strong>Edit</strong> pada baris jadwal atau <strong>+ Tambah Jadwal</strong> untuk mengubah langsung tanpa upload ulang Excel.</p>
+                    </div>
+                    <button onclick="openSyncModal('jadwal')" class="px-3 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 rounded-lg text-xs font-semibold transition flex items-center gap-1.5">
+                        <i class="fa-solid fa-file-import"></i> Import / Template Jadwal
+                    </button>
+                </div>
+
+                <div id="schedule-clinic-chips" class="flex flex-wrap gap-1.5"></div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div class="relative">
+                        <i class="fa-solid fa-magnifying-glass absolute left-3 top-2.5 text-slate-400 text-xs"></i>
+                        <input type="text" id="search-schedule-input" oninput="renderFixedSchedules()" placeholder="Cari nama dokter atau spesialisasi..." class="w-full pl-8 pr-3 py-2 border border-slate-300 rounded-lg text-xs focus:ring-2 focus:ring-indigo-500 outline-none">
+                    </div>
+                    <select id="schedule-filter-position" onchange="renderFixedSchedules()" class="border border-slate-300 rounded-lg px-3 py-2 text-xs bg-white focus:ring-2 focus:ring-indigo-500 outline-none">
+                        <option value="ALL">Semua Poli / Spesialisasi</option>
+                        <option value="Umum">Poli Umum</option>
+                        <option value="Gigi">Poli Gigi</option>
+                        <option value="Sp.">Dokter Spesialis</option>
+                    </select>
+                    <select id="schedule-filter-day" onchange="renderFixedSchedules()" class="border border-slate-300 rounded-lg px-3 py-2 text-xs bg-white focus:ring-2 focus:ring-indigo-500 outline-none">
+                        <option value="ALL">Sorot Hari (Semua Hari)</option>
+                        <option value="senin">Senin</option>
+                        <option value="selasa">Selasa</option>
+                        <option value="rabu">Rabu</option>
+                        <option value="kamis">Kamis</option>
+                        <option value="jumat">Jumat</option>
+                        <option value="sabtu">Sabtu</option>
+                        <option value="minggu">Minggu</option>
+                    </select>
+                </div>
+            </div>
+
+            <div id="schedule-cards-container" class="space-y-5"></div>
+        </section>
+
+        <!-- ==================== SECTION 3: AUDIT & CROSS-CHECK ==================== -->
+        <section id="section-audit" class="hidden space-y-6">
+            <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+                    <p class="text-[11px] font-semibold text-slate-500 uppercase">Total Slot Terjadwal</p>
+                    <p id="audit-stat-total" class="text-2xl font-extrabold text-slate-900 mt-1">0</p>
+                    <p class="text-[11px] text-slate-400 mt-0.5">Periode <span id="audit-period-title">Oktober 2026</span></p>
+                </div>
+                <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+                    <p class="text-[11px] font-semibold text-slate-500 uppercase">Diisi Dokter Tetap</p>
+                    <p id="audit-stat-fulfilled" class="text-2xl font-extrabold text-emerald-600 mt-1">0</p>
+                    <p id="audit-stat-rate" class="text-[11px] font-semibold text-emerald-600 mt-0.5">0% Hadir Mandiri</p>
+                </div>
+                <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+                    <p class="text-[11px] font-semibold text-slate-500 uppercase">Digantikan Pengganti</p>
+                    <p id="audit-stat-substituted" class="text-2xl font-extrabold text-blue-600 mt-1">0</p>
+                    <p class="text-[11px] text-slate-400 mt-0.5">Ter-cover dokter lain</p>
+                </div>
+                <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+                    <p class="text-[11px] font-semibold text-slate-500 uppercase">Jadwal Kosong / Belum Input</p>
+                    <p id="audit-stat-empty" class="text-2xl font-extrabold text-rose-600 mt-1">0</p>
+                    <p class="text-[11px] text-rose-500 mt-0.5">Perlu verifikasi HR/Admin</p>
+                </div>
+            </div>
+
+            <!-- Filter Audit -->
+            <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex flex-wrap items-center justify-between gap-3">
+                <div class="flex flex-wrap items-center gap-2.5 flex-1">
+                    <select id="audit-filter-clinic" onchange="renderAuditCrossCheck()" class="border border-slate-300 rounded-lg px-3 py-2 text-xs bg-white font-semibold">
+                        <option value="ALL">Semua Klinik</option>
+                        <option value="CKG">Klinik CKG</option>
+                        <option value="CTM">Klinik CTM</option>
+                        <option value="MGM24">Klinik MGM24</option>
+                        <option value="MJ">Klinik MJ</option>
+                        <option value="MM">Klinik MM</option>
+                        <option value="PM">Klinik PM</option>
+                    </select>
+                    <select id="audit-filter-poli" onchange="renderAuditCrossCheck()" class="border border-slate-300 rounded-lg px-3 py-2 text-xs bg-white font-semibold">
+                        <option value="ALL">Semua Poli</option>
+                        <option value="Umum">Poli Umum</option>
+                        <option value="Gigi">Poli Gigi</option>
+                    </select>
+                    <select id="audit-filter-status" onchange="renderAuditCrossCheck()" class="border border-slate-300 rounded-lg px-3 py-2 text-xs bg-white font-semibold">
+                        <option value="ALL">Semua Status Audit</option>
+                        <option value="ANOMALY">Hanya Anomali (Kosong &amp; Pengganti)</option>
+                        <option value="EMPTY">Hanya Jadwal Kosong</option>
+                        <option value="SUBSTITUTED">Hanya Digantikan</option>
+                        <option value="FULFILLED">Hanya Sesuai Jadwal</option>
+                    </select>
+                    <input type="text" id="audit-search-input" oninput="renderAuditCrossCheck()" placeholder="Cari dokter terjadwal / pengganti..." class="border border-slate-300 rounded-lg px-3 py-2 text-xs flex-1 min-w-[200px]">
+                </div>
+                <button onclick="exportAuditToExcel()" class="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold shadow-sm transition flex items-center gap-1.5">
+                    <i class="fa-solid fa-file-excel"></i> Export Hasil Audit (.xlsx)
+                </button>
+            </div>
+
+            <!-- Ringkasan Kepatuhan Per Dokter Tetap -->
+            <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+                <div class="px-5 py-3 bg-slate-800 text-white flex items-center justify-between">
+                    <h3 class="text-xs font-bold flex items-center gap-2"><i class="fa-solid fa-user-check text-emerald-400"></i> Ringkasan Kepatuhan Dokter Tetap</h3>
+                    <span id="audit-doctor-summary-count" class="text-[11px] text-slate-300">0 dokter terjadwal</span>
+                </div>
+                <div class="overflow-x-auto custom-scrollbar max-h-72">
+                    <table class="w-full text-left border-collapse">
+                        <thead class="sticky top-0 bg-slate-100 text-slate-600 text-[11px] uppercase border-b border-slate-200">
+                            <tr>
+                                <th class="py-2.5 px-4">Dokter Tetap</th>
+                                <th class="py-2.5 px-4">Klinik</th>
+                                <th class="py-2.5 px-4">Poli</th>
+                                <th class="py-2.5 px-4 text-center">Jatah Jadwal</th>
+                                <th class="py-2.5 px-4 text-center">Hadir Sendiri</th>
+                                <th class="py-2.5 px-4 text-center">Digantikan</th>
+                                <th class="py-2.5 px-4 text-center">Kosong</th>
+                                <th class="py-2.5 px-4 text-center">Kepatuhan</th>
+                            </tr>
+                        </thead>
+                        <tbody id="audit-doctor-summary-body" class="divide-y divide-slate-100"></tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Log Rincian Harian Cross-Check -->
+            <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+                <div class="px-5 py-3 bg-slate-900 text-white flex items-center justify-between">
+                    <h3 class="text-xs font-bold flex items-center gap-2"><i class="fa-solid fa-list-check text-indigo-400"></i> Log Audit Harian (Jadwal Tetap vs Realisasi Absensi)</h3>
+                    <span id="audit-row-count" class="text-[11px] text-slate-300">Menampilkan 0 slot jadwal</span>
+                </div>
+                <div class="overflow-x-auto custom-scrollbar">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="bg-slate-100 text-slate-600 text-[11px] uppercase border-b border-slate-200">
+                                <th class="py-3 px-4">Tanggal &amp; Hari</th>
+                                <th class="py-3 px-4">Klinik</th>
+                                <th class="py-3 px-4">Poli &amp; Jam</th>
+                                <th class="py-3 px-4">Dokter Jadwal Tetap</th>
+                                <th class="py-3 px-4">Realisasi Kehadiran</th>
+                                <th class="py-3 px-4">Status Audit</th>
+                                <th class="py-3 px-4 text-center">Tindakan</th>
+                            </tr>
+                        </thead>
+                        <tbody id="audit-table-body" class="divide-y divide-slate-100"></tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- ==================== MODALS ==================== -->
+
+    <!-- 1. Modal Detail Absensi Dokter -->
+    <div id="detail-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-40 hidden flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-3xl w-full p-6 shadow-2xl border border-slate-200 space-y-4 max-h-[90vh] overflow-y-auto custom-scrollbar">
+            <div class="flex items-start justify-between border-b border-slate-100 pb-4">
+                <div>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <h3 id="modal-doc-name" class="text-base font-bold text-slate-900">Nama Dokter</h3>
+                        <span id="modal-clinic-badge" class="px-2.5 py-0.5 rounded-md bg-indigo-100 text-indigo-800 text-xs font-bold">Klinik</span>
+                        <span id="modal-pusk-badge" class="hidden px-2 py-0.5 rounded-md bg-teal-100 text-teal-800 text-[11px] font-bold">Aturan Puskesmas 16.30</span>
+                    </div>
+                    <p id="modal-doc-sub" class="text-xs text-slate-500 mt-1">Poli • Status</p>
+                </div>
+                <div class="flex items-center gap-2">
+                    <button id="modal-add-shift-btn" class="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-semibold flex items-center gap-1">
+                        <i class="fa-solid fa-plus"></i> Tambah Shift
+                    </button>
+                    <button id="modal-edit-doctor-btn" class="px-3 py-1.5 bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200 rounded-lg text-xs font-semibold flex items-center gap-1">
+                        <i class="fa-solid fa-user-pen"></i> Edit Profil
+                    </button>
+                    <button onclick="closeDetailModal()" class="text-slate-400 hover:text-slate-600 p-1"><i class="fa-solid fa-xmark text-lg"></i></button>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-3 gap-3 text-center">
+                <div class="bg-slate-50 p-3 rounded-xl border border-slate-200">
+                    <p class="text-[11px] text-slate-500">Total Shift (<span id="modal-period-label">Oktober</span>)</p>
+                    <p id="modal-shift-count" class="text-lg font-extrabold text-emerald-600">0 Shift</p>
+                </div>
+                <div class="bg-slate-50 p-3 rounded-xl border border-slate-200">
+                    <p class="text-[11px] text-slate-500">Terlambat (&gt;10m)</p>
+                    <p id="modal-late-count" class="text-lg font-extrabold text-amber-600">0 Shift</p>
+                </div>
+                <div class="bg-slate-50 p-3 rounded-xl border border-slate-200">
+                    <p class="text-[11px] text-slate-500">Pulang Lebih Awal</p>
+                    <p id="modal-early-count" class="text-lg font-extrabold text-purple-600">0 Shift</p>
+                </div>
+            </div>
+
+            <div class="bg-amber-50/70 border border-amber-200 rounded-xl p-3 text-xs text-amber-900">
+                <span class="font-bold"><i class="fa-solid fa-note-sticky mr-1"></i> Catatan Operasional:</span>
+                <span id="modal-general-note">-</span>
+            </div>
+
+            <div>
+                <h4 class="text-xs font-bold text-slate-700 mb-2">Rincian Log Kehadiran — <span id="modal-history-period">Oktober 2026</span></h4>
+                <div class="border border-slate-200 rounded-xl overflow-hidden">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="bg-slate-100 text-slate-600 text-[11px] uppercase border-b border-slate-200">
+                                <th class="py-2.5 px-3">Tanggal</th>
+                                <th class="py-2.5 px-3 text-center">Jam Datang</th>
+                                <th class="py-2.5 px-3 text-center">Jam Pulang</th>
+                                <th class="py-2.5 px-3">Status Evaluasi</th>
+                                <th class="py-2.5 px-3 text-center">Aksi</th>
+                            </tr>
+                        </thead>
+                        <tbody id="modal-attendance-rows" class="divide-y divide-slate-100"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 2. Modal Edit Profil Dokter -->
+    <div id="edit-doctor-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-200 space-y-4">
+            <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+                <h3 class="font-bold text-slate-900 text-sm flex items-center gap-2"><i class="fa-solid fa-user-pen text-amber-600"></i> Edit Profil &amp; Aturan Dokter</h3>
+                <button onclick="closeEditDoctorModal()" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <form onsubmit="saveDoctorProfile(event)" class="space-y-3 text-xs">
+                <input type="hidden" id="edit-profile-doc-id">
+                <div>
+                    <label class="block text-slate-600 font-medium mb-1">Nama Dokter:</label>
+                    <input type="text" id="edit-profile-name" required class="w-full border border-slate-300 rounded-lg p-2 focus:ring-2 focus:ring-indigo-500 outline-none">
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-slate-600 font-medium mb-1">Poli:</label>
+                        <select id="edit-profile-position" class="w-full border border-slate-300 rounded-lg p-2 bg-white">
+                            <option value="Dokter Umum">Dokter Umum</option>
+                            <option value="Dokter Gigi">Dokter Gigi</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-slate-600 font-medium mb-1">Status:</label>
+                        <select id="edit-profile-status" class="w-full border border-slate-300 rounded-lg p-2 bg-white">
+                            <option value="Tetap">Tetap</option>
+                            <option value="Pengganti">Pengganti</option>
+                        </select>
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-slate-600 font-medium mb-1">Klinik Utama:</label>
+                    <select id="edit-profile-clinic" class="w-full border border-slate-300 rounded-lg p-2 bg-white">
+                        <option value="CKG">CKG</option>
+                        <option value="CTM">CTM</option>
+                        <option value="MGM24">MGM24</option>
+                        <option value="MJ">MJ</option>
+                        <option value="MM">MM</option>
+                        <option value="PM">PM</option>
+                        <option value="PRATAMA">PRATAMA</option>
+                    </select>
+                </div>
+                <div class="bg-teal-50 border border-teal-200 rounded-lg p-2.5 flex items-center gap-2">
+                    <input type="checkbox" id="edit-profile-puskesmas" class="rounded text-teal-600 focus:ring-teal-500">
+                    <label for="edit-profile-puskesmas" class="text-teal-900 font-semibold cursor-pointer">Terapkan Penyesuaian Shift Sore Puskesmas (Masuk 16.30)</label>
+                </div>
+                <div>
+                    <label class="block text-slate-600 font-medium mb-1">Catatan Operasional:</label>
+                    <textarea id="edit-profile-ket" rows="2" class="w-full border border-slate-300 rounded-lg p-2 focus:ring-2 focus:ring-indigo-500 outline-none"></textarea>
+                </div>
+                <div class="pt-2 flex justify-end gap-2">
+                    <button type="button" onclick="closeEditDoctorModal()" class="px-4 py-2 bg-slate-200 text-slate-700 font-semibold rounded-lg">Batal</button>
+                    <button type="submit" class="px-4 py-2 bg-indigo-600 text-white font-semibold rounded-lg">Simpan Profil</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- 3. Modal Edit Jam Absensi Harian -->
+    <div id="edit-entry-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-200 space-y-4">
+            <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+                <h3 class="font-bold text-slate-900 text-sm">Edit Jam Kehadiran</h3>
+                <button onclick="closeEditEntryModal()" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <form onsubmit="saveAttendanceEntry(event)" class="space-y-3 text-xs">
+                <input type="hidden" id="edit-doc-id">
+                <input type="hidden" id="edit-day">
+                <div>
+                    <label class="block text-slate-500 mb-1">Dokter &amp; Tanggal:</label>
+                    <input type="text" id="edit-doc-info" disabled class="w-full bg-slate-100 border border-slate-200 rounded-lg p-2 font-semibold text-slate-700">
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-slate-600 font-medium mb-1">Jam Datang:</label>
+                        <input type="text" id="edit-datang" placeholder="cth: 09.00 atau 16.30" class="w-full border border-slate-300 rounded-lg p-2">
+                    </div>
+                    <div>
+                        <label class="block text-slate-600 font-medium mb-1">Jam Pulang:</label>
+                        <input type="text" id="edit-pulang" placeholder="cth: 13.00 atau 20.00" class="w-full border border-slate-300 rounded-lg p-2">
+                    </div>
+                </div>
+                <div class="bg-teal-50 border border-teal-200 rounded-lg p-2.5 flex items-center gap-2">
+                    <input type="checkbox" id="edit-is-puskesmas" class="rounded text-teal-600">
+                    <label for="edit-is-puskesmas" class="text-teal-900 font-semibold cursor-pointer">Shift Sore Puskesmas (Batas masuk 16.30)</label>
+                </div>
+                <div>
+                    <label class="block text-slate-600 font-medium mb-1">Catatan Keterangan:</label>
+                    <input type="text" id="edit-ket" class="w-full border border-slate-300 rounded-lg p-2">
+                </div>
+                <div class="pt-2 flex justify-end gap-2">
+                    <button type="button" onclick="closeEditEntryModal()" class="px-4 py-2 bg-slate-200 text-slate-700 font-semibold rounded-lg">Batal</button>
+                    <button type="submit" class="px-4 py-2 bg-indigo-600 text-white font-semibold rounded-lg">Simpan Jam</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- 4. Modal Input Shift Manual -->
+    <div id="add-attendance-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-200 space-y-4">
+            <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+                <h3 class="font-bold text-slate-900 text-sm">Input Shift Manual (<span id="add-modal-period-label">Oktober 2026</span>)</h3>
+                <button onclick="closeAddAttendanceModal()" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <form onsubmit="saveNewAttendance(event)" class="space-y-3 text-xs">
+                <div>
+                    <label class="block text-slate-600 font-medium mb-1">Pilih Dokter:</label>
+                    <select id="add-att-doc-id" class="w-full border border-slate-300 rounded-lg p-2 bg-white"></select>
+                </div>
+                <div>
+                    <label class="block text-slate-600 font-medium mb-1">Tanggal Praktik:</label>
+                    <select id="add-att-day" class="w-full border border-slate-300 rounded-lg p-2 bg-white"></select>
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-slate-600 font-medium mb-1">Jam Datang:</label>
+                        <input type="text" id="add-att-datang" value="09.00" required class="w-full border border-slate-300 rounded-lg p-2">
+                    </div>
+                    <div>
+                        <label class="block text-slate-600 font-medium mb-1">Jam Pulang:</label>
+                        <input type="text" id="add-att-pulang" value="13.00" required class="w-full border border-slate-300 rounded-lg p-2">
+                    </div>
+                </div>
+                <div class="bg-teal-50 border border-teal-200 rounded-lg p-2.5 flex items-center gap-2">
+                    <input type="checkbox" id="add-att-puskesmas" class="rounded text-teal-600">
+                    <label for="add-att-puskesmas" class="text-teal-900 font-semibold cursor-pointer">Shift Sore Puskesmas (Batas masuk 16.30)</label>
+                </div>
+                <div class="pt-2 flex justify-end gap-2">
+                    <button type="button" onclick="closeAddAttendanceModal()" class="px-4 py-2 bg-slate-200 text-slate-700 font-semibold rounded-lg">Batal</button>
+                    <button type="submit" class="px-4 py-2 bg-indigo-600 text-white font-semibold rounded-lg">Simpan Shift</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- 5. Modal Form Edit & Tambah Jadwal Tetap Praktik -->
+    <div id="edit-schedule-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-slate-200 space-y-4 max-h-[92vh] overflow-y-auto custom-scrollbar">
+            <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+                <h3 id="edit-schedule-modal-title" class="font-bold text-slate-900 text-sm flex items-center gap-2">
+                    <i class="fa-solid fa-calendar-pen text-indigo-600"></i> Edit Jadwal Tetap Praktik
+                </h3>
+                <button onclick="closeEditScheduleModal()" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark text-base"></i></button>
+            </div>
+
+            <form id="edit-schedule-form" onsubmit="saveFixedScheduleEntry(event)" class="space-y-3 text-xs">
+                <input type="hidden" id="edit-sched-unit-idx">
+                <input type="hidden" id="edit-sched-row-idx">
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-slate-600 font-medium mb-1">Unit Klinik:</label>
+                        <select id="edit-sched-unit-select" class="w-full border border-slate-300 rounded-lg p-2 bg-white focus:ring-2 focus:ring-indigo-500 outline-none"></select>
+                    </div>
+                    <div>
+                        <label class="block text-slate-600 font-medium mb-1">Spesialisasi / Poli:</label>
+                        <input type="text" id="edit-sched-category" placeholder="cth: Umum, Gigi, Sp. Anak" required class="w-full border border-slate-300 rounded-lg p-2 focus:ring-2 focus:ring-indigo-500 outline-none">
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-slate-600 font-medium mb-1">Jam Praktik:</label>
+                    <input type="text" id="edit-sched-time" placeholder="cth: 09.00 - 13.00 (Pagi) atau 16.00 - 20.00 (Sore)" required class="w-full border border-slate-300 rounded-lg p-2 focus:ring-2 focus:ring-indigo-500 outline-none">
+                </div>
+
+                <div class="border-t border-slate-100 pt-2">
+                    <p class="text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-2">Nama Dokter Tetap Per Hari (Isi "-" atau "Libur" jika kosong)</p>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        <div>
+                            <label class="block text-slate-600 font-medium mb-1">Senin:</label>
+                            <input type="text" id="edit-sched-senin" class="w-full border border-slate-300 rounded-lg p-2 focus:ring-2 focus:ring-indigo-500 outline-none">
+                        </div>
+                        <div>
+                            <label class="block text-slate-600 font-medium mb-1">Selasa:</label>
+                            <input type="text" id="edit-sched-selasa" class="w-full border border-slate-300 rounded-lg p-2 focus:ring-2 focus:ring-indigo-500 outline-none">
+                        </div>
+                        <div>
+                            <label class="block text-slate-600 font-medium mb-1">Rabu:</label>
+                            <input type="text" id="edit-sched-rabu" class="w-full border border-slate-300 rounded-lg p-2 focus:ring-2 focus:ring-indigo-500 outline-none">
+                        </div>
+                        <div>
+                            <label class="block text-slate-600 font-medium mb-1">Kamis:</label>
+                            <input type="text" id="edit-sched-kamis" class="w-full border border-slate-300 rounded-lg p-2 focus:ring-2 focus:ring-indigo-500 outline-none">
+                        </div>
+                        <div>
+                            <label class="block text-slate-600 font-medium mb-1">Jumat:</label>
+                            <input type="text" id="edit-sched-jumat" class="w-full border border-slate-300 rounded-lg p-2 focus:ring-2 focus:ring-indigo-500 outline-none">
+                        </div>
+                        <div>
+                            <label class="block text-slate-600 font-medium mb-1">Sabtu:</label>
+                            <input type="text" id="edit-sched-sabtu" class="w-full border border-slate-300 rounded-lg p-2 focus:ring-2 focus:ring-indigo-500 outline-none">
+                        </div>
+                        <div class="sm:col-span-2">
+                            <label class="block text-slate-600 font-medium mb-1">Minggu:</label>
+                            <input type="text" id="edit-sched-minggu" class="w-full border border-slate-300 rounded-lg p-2 focus:ring-2 focus:ring-indigo-500 outline-none">
+                        </div>
+                    </div>
+                </div>
+
+                <div class="pt-3 flex justify-between items-center border-t border-slate-100">
+                    <button type="button" id="btn-delete-schedule-row" onclick="deleteFixedScheduleEntry()" class="hidden px-3 py-2 bg-rose-50 hover:bg-rose-100 text-rose-600 font-semibold rounded-lg transition">
+                        <i class="fa-solid fa-trash mr-1"></i> Hapus Baris
+                    </button>
+                    <div class="flex gap-2 ml-auto">
+                        <button type="button" onclick="closeEditScheduleModal()" class="px-4 py-2 bg-slate-200 hover:bg-slate-300 text-slate-700 font-semibold rounded-lg">Batal</button>
+                        <button type="submit" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold rounded-lg shadow-sm">Simpan Jadwal</button>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- 6. Modal Sinkronisasi Google Sheets, Upload Excel & Unduh Template -->
+    <div id="sync-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-xl w-full p-6 shadow-2xl border border-slate-200 space-y-4 max-h-[90vh] overflow-y-auto custom-scrollbar">
+            <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+                <h3 class="font-bold text-slate-900 text-sm flex items-center gap-2">
+                    <i class="fa-solid fa-cloud-arrow-down text-emerald-600"></i> Sinkronisasi Data Spreadsheet &amp; Excel
+                </h3>
+                <button onclick="closeSyncModal()" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark text-base"></i></button>
+            </div>
+
+            <div class="grid grid-cols-2 gap-1.5 bg-slate-100 p-1 rounded-xl">
+                <button id="sync-subtab-absen" onclick="switchSyncSubtab('absen')" class="py-2 px-3 rounded-lg text-xs font-bold transition bg-white text-emerald-800 shadow-sm flex items-center justify-center gap-1.5">
+                    <i class="fa-solid fa-clipboard-user"></i> Rekap Absensi Bulanan
+                </button>
+                <button id="sync-subtab-jadwal" onclick="switchSyncSubtab('jadwal')" class="py-2 px-3 rounded-lg text-xs font-bold transition text-slate-600 hover:text-slate-900 flex items-center justify-center gap-1.5">
+                    <i class="fa-solid fa-calendar-days"></i> Jadwal Tetap Praktik
+                </button>
+            </div>
+
+            <!-- Panel Absensi -->
+            <div id="sync-panel-absen" class="space-y-4 text-xs">
+                <div class="bg-emerald-50 border border-emerald-200 rounded-xl p-3.5 text-emerald-900 space-y-2">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <p class="font-bold">Target Periode: <span id="sync-absen-target-period" class="underline">Oktober 2026</span></p>
+                        <button type="button" onclick="downloadAbsenTemplateExcel()" class="px-3 py-1.5 bg-emerald-700 hover:bg-emerald-800 text-white rounded-lg text-[11px] font-bold shadow-sm transition flex items-center gap-1.5">
+                            <i class="fa-solid fa-file-arrow-down"></i> Unduh Template Excel Absensi (.xlsx)
+                        </button>
+                    </div>
+                    <p class="text-[11px] text-emerald-800">Gunakan template resmi di atas agar susunan kolom tanggal 1–31 (Datang &amp; Pulang) terbaca 100% otomatis saat di-upload atau di-sync dari Google Sheets.</p>
+                </div>
+
+                <div>
+                    <label class="block text-slate-700 font-bold mb-1">Link Google Sheets Rekap Absensi:</label>
+                    <input type="url" id="gsheet-absen-url" placeholder="https://docs.google.com/spreadsheets/d/..." class="w-full border border-slate-300 rounded-lg p-2.5 focus:ring-2 focus:ring-emerald-500 outline-none">
+                </div>
+
+                <div class="flex items-center gap-2">
+                    <input type="checkbox" id="gsheet-absen-autopoll" checked class="rounded text-emerald-600">
+                    <label for="gsheet-absen-autopoll" class="text-slate-600">Sinkronkan otomatis setiap 60 detik saat halaman terbuka</label>
+                </div>
+
+                <div class="flex flex-wrap gap-2">
+                    <button onclick="connectAbsenGoogleSheet()" class="flex-1 py-2.5 px-4 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-lg shadow-sm transition">
+                        <i class="fa-solid fa-link mr-1"></i> Hubungkan &amp; Sinkronkan
+                    </button>
+                    <button onclick="disconnectAbsenGoogleSheet()" class="py-2.5 px-3 bg-rose-50 hover:bg-rose-100 text-rose-600 font-semibold rounded-lg border border-rose-200">
+                        Putuskan
+                    </button>
+                </div>
+
+                <div class="border-t border-slate-200 pt-3">
+                    <label class="block text-slate-700 font-bold mb-1.5">Atau Upload File Excel / CSV Lokal (.xlsx, .xls, .csv):</label>
+                    <input type="file" accept=".xlsx,.xls,.csv" onchange="handleLocalAbsenExcelUpload(event)" class="w-full text-xs text-slate-600 file:mr-3 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-emerald-50 file:text-emerald-700 hover:file:bg-emerald-100 cursor-pointer border border-slate-200 rounded-lg p-1.5">
+                </div>
+            </div>
+
+            <!-- Panel Jadwal Tetap -->
+            <div id="sync-panel-jadwal" class="hidden space-y-4 text-xs">
+                <div class="bg-indigo-50 border border-indigo-200 rounded-xl p-3.5 text-indigo-900 space-y-2">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <p class="font-bold">Master Jadwal Tetap (Senin – Minggu)</p>
+                        <button type="button" onclick="downloadJadwalTemplateExcel()" class="px-3 py-1.5 bg-indigo-700 hover:bg-indigo-800 text-white rounded-lg text-[11px] font-bold shadow-sm transition flex items-center gap-1.5">
+                            <i class="fa-solid fa-file-arrow-down"></i> Unduh Template Excel Jadwal (.xlsx)
+                        </button>
+                    </div>
+                    <p class="text-[11px] text-indigo-800">Format standar dengan baris pemisah unit klinik (contoh: <strong>KLINIK MITRA CAKUNG (CKG)</strong>) dan kolom hari Senin–Minggu agar cocok 100% dengan parser aplikasi.</p>
+                </div>
+
+                <div>
+                    <label class="block text-slate-700 font-bold mb-1">Link Google Sheets Jadwal Tetap:</label>
+                    <input type="url" id="gsheet-csv-url" placeholder="https://docs.google.com/spreadsheets/d/..." class="w-full border border-slate-300 rounded-lg p-2.5 focus:ring-2 focus:ring-indigo-500 outline-none">
+                </div>
+
+                <div class="flex items-center gap-2">
+                    <input type="checkbox" id="gsheet-auto-poll" checked class="rounded text-indigo-600">
+                    <label for="gsheet-auto-poll" class="text-slate-600">Sinkronkan otomatis setiap 60 detik</label>
+                </div>
+
+                <div class="flex flex-wrap gap-2">
+                    <button onclick="connectGoogleSheet()" class="flex-1 py-2.5 px-4 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-lg shadow-sm transition">
+                        <i class="fa-solid fa-link mr-1"></i> Hubungkan &amp; Sinkronkan
+                    </button>
+                    <button onclick="disconnectGoogleSheet()" class="py-2.5 px-3 bg-rose-50 hover:bg-rose-100 text-rose-600 font-semibold rounded-lg border border-rose-200">
+                        Putuskan
+                    </button>
+                </div>
+
+                <div class="border-t border-slate-200 pt-3">
+                    <label class="block text-slate-700 font-bold mb-1.5">Atau Upload File Excel / CSV Jadwal Tetap:</label>
+                    <input type="file" accept=".xlsx,.xls,.csv" onchange="handleLocalExcelUpload(event)" class="w-full text-xs text-slate-600 file:mr-3 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100 cursor-pointer border border-slate-200 rounded-lg p-1.5">
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 7. Modal Konfirmasi Reset -->
+    <div id="reset-confirm-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl border border-slate-200 space-y-4 text-center">
+            <div class="w-12 h-12 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center mx-auto text-xl">
+                <i class="fa-solid fa-triangle-exclamation"></i>
+            </div>
+            <h3 class="font-bold text-slate-900 text-sm">Reset Semua Perubahan Lokal?</h3>
+            <p class="text-xs text-slate-500">Semua edit manual pada jadwal tetap maupun absensi di browser ini akan dikembalikan ke data bawaan awal.</p>
+            <div class="flex gap-2 pt-2">
+                <button onclick="closeResetModal()" class="flex-1 py-2 bg-slate-200 text-slate-700 font-semibold rounded-lg text-xs">Batal</button>
+                <button onclick="confirmResetData()" class="flex-1 py-2 bg-rose-600 hover:bg-rose-700 text-white font-semibold rounded-lg text-xs">Ya, Reset Data</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast Notification -->
+    <div id="toast-notification" class="fixed bottom-5 right-5 z-50 hidden translate-y-2 opacity-0 transition-all duration-300 bg-slate-900 text-white px-4 py-3 rounded-xl shadow-xl border border-slate-700 flex items-center gap-2.5 text-xs font-medium max-w-md">
+        <i id="toast-icon" class="fa-solid fa-circle-check text-emerald-400 text-base"></i>
+        <span id="toast-message">Berhasil!</span>
+    </div>
+
+    <script>
+        // ==================== DATASET BAWAAN ABSENSI DOKTER ====================
+        const rawDoctorDataset = [
+            {"id": 1, "name": "dr. Rika Erna Sari", "position": "Dokter Umum", "status": "Tetap", "clinic": "CKG", "ket": "Lanjut jaga di BTA", "attendance": [{"day": 1, "datang": "09.00", "pulang": "09.00"}, {"day": 5, "datang": "09.00", "pulang": "09.00"}, {"day": 8, "datang": "09.00", "pulang": "09.00"}, {"day": 12, "datang": "09.00", "pulang": "09.00"}, {"day": 15, "datang": "09.00", "pulang": "09.00"}, {"day": 19, "datang": "09.00", "pulang": "09.00"}, {"day": 22, "datang": "09.00", "pulang": "09.00"}, {"day": 26, "datang": "09.00", "pulang": "09.00"}, {"day": 29, "datang": "09.00", "pulang": "09.00"}]},
+            {"id": 2, "name": "dr. Berlian Maurise", "position": "Dokter Umum", "status": "Tetap", "clinic": "CKG", "ket": "", "attendance": [{"day": 6, "datang": "09.00", "pulang": "09.00"}, {"day": 7, "datang": "09.00", "pulang": "09.00"}, {"day": 13, "datang": "09.00", "pulang": "09.00"}, {"day": 14, "datang": "09.00", "pulang": "09.00"}, {"day": 20, "datang": "09.00", "pulang": "09.00"}, {"day": 21, "datang": "09.00", "pulang": "09.00"}, {"day": 27, "datang": "09.00", "pulang": "09.00"}, {"day": 28, "datang": "09.00", "pulang": "09.00"}]},
+            {"id": 3, "name": "dr. Melvin Balo", "position": "Dokter Umum", "status": "Tetap", "clinic": "CKG", "ket": "", "attendance": [{"day": 2, "datang": "09.05", "pulang": "09.00"}, {"day": 9, "datang": "09.00", "pulang": "09.00"}, {"day": 16, "datang": "09.00", "pulang": "09.00"}, {"day": 23, "datang": "09.00", "pulang": "09.00"}, {"day": 30, "datang": "09.00", "pulang": "09.00"}]},
+            {"id": 4, "name": "dr. M. Rizal", "position": "Dokter Umum", "status": "Tetap", "clinic": "CKG", "ket": "", "attendance": [{"day": 3, "datang": "09.00", "pulang": "09.00"}, {"day": 4, "datang": "09.00", "pulang": "09.00"}, {"day": 10, "datang": "09.00", "pulang": "09.00"}, {"day": 11, "datang": "09.00", "pulang": "09.00"}, {"day": 17, "datang": "09.00", "pulang": "09.00"}, {"day": 18, "datang": "09.00", "pulang": "09.00"}, {"day": 24, "datang": "09.00", "pulang": "09.00"}, {"day": 25, "datang": "09.00", "pulang": "09.00"}, {"day": 31, "datang": "09.00", "pulang": "09.00"}]},
+            {"id": 5, "name": "drg. Dina Apriliana", "position": "Dokter Gigi", "status": "Tetap", "clinic": "CKG", "ket": "", "attendance": [{"day": 3, "datang": "16.00", "pulang": "20.00"}, {"day": 5, "datang": "09.00", "pulang": "13.00"}, {"day": 10, "datang": "16.00", "pulang": "20.00"}, {"day": 12, "datang": "09.00", "pulang": "13.00"}, {"day": 17, "datang": "16.00", "pulang": "20.00"}, {"day": 19, "datang": "09.00", "pulang": "13.00"}, {"day": 24, "datang": "16.00", "pulang": "20.00"}, {"day": 26, "datang": "09.00", "pulang": "13.00"}, {"day": 31, "datang": "16.00", "pulang": "20.00"}]},
+            {"id": 6, "name": "drg. M. Haidar", "position": "Dokter Gigi", "status": "Tetap", "clinic": "CKG", "ket": "", "attendance": [{"day": 6, "datang": "09.00", "pulang": "13.00"}, {"day": 7, "datang": "09.00", "pulang": "13.00"}, {"day": 13, "datang": "09.00", "pulang": "13.00"}, {"day": 14, "datang": "09.00", "pulang": "13.00"}, {"day": 20, "datang": "09.00", "pulang": "13.00"}, {"day": 21, "datang": "09.00", "pulang": "13.00"}, {"day": 27, "datang": "09.00", "pulang": "13.00"}, {"day": 28, "datang": "09.00", "pulang": "13.00"}]},
+            {"id": 7, "name": "drg. Astu", "position": "Dokter Gigi", "status": "Tetap", "clinic": "CKG", "ket": "", "attendance": [{"day": 1, "datang": "09.00", "pulang": "13.00"}, {"day": 2, "datang": "16.00", "pulang": "20.00"}, {"day": 8, "datang": "09.00", "pulang": "13.00"}, {"day": 9, "datang": "16.00", "pulang": "20.00"}, {"day": 15, "datang": "09.00", "pulang": "13.00"}, {"day": 16, "datang": "16.00", "pulang": "20.00"}, {"day": 22, "datang": "09.00", "pulang": "13.00"}, {"day": 23, "datang": "16.00", "pulang": "20.00"}, {"day": 29, "datang": "09.00", "pulang": "13.00"}, {"day": 30, "datang": "16.00", "pulang": "20.00"}]},
+            {"id": 8, "name": "drg. Nadianisa", "position": "Dokter Gigi", "status": "Tetap", "clinic": "CKG", "ket": "", "attendance": [{"day": 2, "datang": "09.00", "pulang": "13.00"}, {"day": 5, "datang": "16.00", "pulang": "20.00"}, {"day": 7, "datang": "16.00", "pulang": "20.00"}, {"day": 9, "datang": "09.00", "pulang": "13.00"}, {"day": 12, "datang": "16.00", "pulang": "20.00"}, {"day": 14, "datang": "16.00", "pulang": "20.00"}, {"day": 16, "datang": "09.00", "pulang": "13.00"}, {"day": 19, "datang": "16.00", "pulang": "20.00"}, {"day": 21, "datang": "16.00", "pulang": "20.00"}, {"day": 23, "datang": "09.00", "pulang": "13.00"}, {"day": 26, "datang": "16.00", "pulang": "20.00"}, {"day": 28, "datang": "16.00", "pulang": "20.00"}, {"day": 30, "datang": "09.00", "pulang": "13.00"}]},
+            {"id": 9, "name": "drg. Christopher Ryan", "position": "Dokter Gigi", "status": "Tetap", "clinic": "CKG", "ket": "", "attendance": [{"day": 1, "datang": "16.00", "pulang": "20.00"}, {"day": 3, "datang": "09.00", "pulang": "13.00"}, {"day": 6, "datang": "16.00", "pulang": "20.00"}, {"day": 8, "datang": "16.00", "pulang": "20.00"}, {"day": 10, "datang": "09.00", "pulang": "13.00"}, {"day": 13, "datang": "16.00", "pulang": "20.00"}, {"day": 15, "datang": "16.00", "pulang": "20.00"}, {"day": 17, "datang": "09.00", "pulang": "13.00"}, {"day": 20, "datang": "16.00", "pulang": "20.00"}, {"day": 22, "datang": "16.00", "pulang": "20.00"}, {"day": 24, "datang": "09.00", "pulang": "13.00"}, {"day": 27, "datang": "16.00", "pulang": "20.00"}, {"day": 29, "datang": "16.00", "pulang": "20.00"}, {"day": 31, "datang": "09.00", "pulang": "13.00"}]},
+            {"id": 13, "name": "dr. Raynhard Nicolas", "position": "Dokter Umum", "status": "Tetap", "clinic": "CTM", "ket": "", "attendance": [{"day": 5, "datang": "09.15 AM", "pulang": "09.00 AM"}, {"day": 6, "datang": "09.00 AM", "pulang": "09.00 AM"}, {"day": 7, "datang": "09.25 AM", "pulang": "09.00 AM"}, {"day": 12, "datang": "09.15 AM", "pulang": "09.00 AM"}, {"day": 13, "datang": "09.20 AM", "pulang": "09.00 AM"}, {"day": 14, "datang": "09.20 AM", "pulang": "09.00 AM"}, {"day": 19, "datang": "09.15 AM", "pulang": "09.00 AM"}, {"day": 20, "datang": "09.10 AM", "pulang": "09.00 AM"}, {"day": 21, "datang": "09.25 AM", "pulang": "09.00 AM"}, {"day": 26, "datang": "09.15 AM", "pulang": "09.00 AM"}, {"day": 27, "datang": "09.10 AM", "pulang": "09.00 AM"}, {"day": 28, "datang": "09.25 AM", "pulang": "09.00 AM"}]},
+            {"id": 14, "name": "dr. Febrima Rahayu", "position": "Dokter Umum", "status": "Tetap", "clinic": "CTM", "ket": "", "attendance": [{"day": 1, "datang": "09.00 AM", "pulang": "09.00 AM"}, {"day": 2, "datang": "09.00 AM", "pulang": "09.00 AM"}, {"day": 8, "datang": "09.00 AM", "pulang": "09.00 AM"}, {"day": 9, "datang": "09.00 AM", "pulang": "09.00 AM"}, {"day": 15, "datang": "09.00 AM", "pulang": "09.00 AM"}, {"day": 16, "datang": "09.00 AM", "pulang": "09.00 AM"}, {"day": 22, "datang": "09.00 AM", "pulang": "09.00 AM"}, {"day": 23, "datang": "09.00 AM", "pulang": "09.00 AM"}, {"day": 29, "datang": "09.00 AM", "pulang": "09.00 AM"}, {"day": 30, "datang": "09.00 AM", "pulang": "09.00 AM"}]},
+            {"id": 15, "name": "dr. Sinsiwa Lamser", "position": "Dokter Umum", "status": "Tetap", "clinic": "CTM", "ket": "TGL 10-11 LANJUT JAGA DI CTM", "attendance": [{"day": 3, "datang": "09.28 AM", "pulang": "09.00 AM"}, {"day": 4, "datang": "09.00 AM", "pulang": "09.00 AM"}, {"day": 10, "datang": "09.20 AM", "pulang": "LANJUT"}, {"day": 11, "datang": "LANJUT", "pulang": "09.00 AM"}, {"day": 17, "datang": "09.30 AM", "pulang": "09.00 AM"}, {"day": 18, "datang": "09.00 AM", "pulang": "09.00 AM"}, {"day": 24, "datang": "09.38 AM", "pulang": "LANJUT"}, {"day": 25, "datang": "LANJUT", "pulang": "09.00 am"}, {"day": 31, "datang": "09.15 AM", "pulang": "LANJUT"}]},
+            {"id": 16, "name": "drg. Abigail Marisca Christy", "position": "Dokter Gigi", "status": "Tetap", "clinic": "CTM", "ket": "", "attendance": [{"day": 2, "datang": "09.00 AM", "pulang": "20.00 PM"}, {"day": 3, "datang": "15.00 AM", "pulang": "20.00 PM"}, {"day": 6, "datang": "09.00 AM", "pulang": "13.00 AM"}, {"day": 7, "datang": "09.00 AM", "pulang": "13.00 AM"}, {"day": 8, "datang": "09.50 AM", "pulang": "13.00 PM"}, {"day": 13, "datang": "09:10:00", "pulang": "13:00:00"}, {"day": 14, "datang": "9.30 AM", "pulang": "13:00:00"}, {"day": 16, "datang": "09:15:00", "pulang": "20:00:00"}, {"day": 17, "datang": "16:00:00", "pulang": "20:00:00"}, {"day": 20, "datang": "09:10:00", "pulang": "13:00:00"}, {"day": 21, "datang": "9.30 AM", "pulang": "13.00 AM"}, {"day": 23, "datang": "09:15:00", "pulang": "20:00:00"}, {"day": 27, "datang": "09:50:00", "pulang": "13:00:00"}, {"day": 28, "datang": "09:55:00", "pulang": "13:00:00"}, {"day": 30, "datang": "09:15:00", "pulang": "20:30:00"}, {"day": 31, "datang": "16:00:00", "pulang": "20:00:00"}]},
+            {"id": 17, "name": "drg. Ruvi Putri Danian", "position": "Dokter Gigi", "status": "Tetap", "clinic": "CTM", "ket": "", "attendance": [{"day": 6, "datang": "15.40 AM", "pulang": "20.00 PM"}, {"day": 12, "datang": "15:30:00", "pulang": "20:00:00"}, {"day": 13, "datang": "16:00:00", "pulang": "20:00:00"}, {"day": 14, "datang": "04:00:00", "pulang": "20:00:00"}]},
+            {"id": 18, "name": "drg. Farhan Jordan Akbar", "position": "Dokter Gigi", "status": "Tetap", "clinic": "CTM", "ket": "", "attendance": [{"day": 1, "datang": "09.30 AM", "pulang": "13.00 AM"}, {"day": 5, "datang": "10.30 AM", "pulang": "13.00 AM"}, {"day": 8, "datang": "10.00 AM", "pulang": "13:00:00"}, {"day": 15, "datang": "10.30 AM", "pulang": "13.00 AM"}, {"day": 19, "datang": "10:00:00", "pulang": "13:00:00"}, {"day": 26, "datang": "09:30:00", "pulang": "13:00:00"}]},
+            {"id": 19, "name": "drg. Anisa Aulia Rahmah", "position": "Dokter Gigi", "status": "Tetap", "clinic": "CTM", "ket": "", "attendance": [{"day": 1, "datang": "16.00 AM", "pulang": "20.00 PM"}, {"day": 3, "datang": "09:00:00", "pulang": "13:00:00"}, {"day": 8, "datang": "16.00 AM", "pulang": "20.00 PM"}, {"day": 10, "datang": "09:00:00", "pulang": "13:00:00"}, {"day": 15, "datang": "16.00 PM", "pulang": "20.00 PM"}, {"day": 17, "datang": "09:10:00", "pulang": "13:00:00"}, {"day": 22, "datang": "16:10:00", "pulang": "20:00:00"}, {"day": 24, "datang": "09:00:00", "pulang": "13:00:00"}, {"day": 29, "datang": "16.10 AM", "pulang": "20:00:00"}, {"day": 31, "datang": "09:00:00", "pulang": "13:00:00"}]},
+            {"id": 21, "name": "drg. Khadijah", "position": "Dokter Gigi", "status": "Tetap", "clinic": "CTM", "ket": "", "attendance": [{"day": 5, "datang": "09.00 AM", "pulang": "13.00 AM"}, {"day": 10, "datang": "16.00 PM", "pulang": "20.00 PM"}, {"day": 12, "datang": "09.00 AM", "pulang": "13.00 AM"}, {"day": 19, "datang": "16:05:00", "pulang": "20:00:00"}, {"day": 20, "datang": "16:15:00", "pulang": "20:00:00"}, {"day": 22, "datang": "09:10:00", "pulang": "13:00:00"}, {"day": 24, "datang": "16.00 PM", "pulang": "20.00 PM"}, {"day": 26, "datang": "09.00 AM", "pulang": "13.00 AM"}, {"day": 28, "datang": "09.00:00", "pulang": "13.00 AM"}, {"day": 31, "datang": "16:00:00", "pulang": "20:00:00"}]},
+            {"id": 22, "name": "drg. Bambang", "position": "Dokter Gigi", "status": "Pengganti", "clinic": "CTM", "ket": "", "attendance": [{"day": 14, "datang": "16.00 PM", "pulang": "20.00 PM"}]},
+            {"id": 23, "name": "drg. Sabrina", "position": "Dokter Gigi", "status": "Pengganti", "clinic": "CTM", "ket": "", "attendance": [{"day": 19, "datang": "09.00 AM", "pulang": "13.00 AM"}]},
+            {"id": 24, "name": "dr. Nadila Nur Haspiani Putri", "position": "Dokter Umum", "status": "Tetap", "clinic": "MGM24", "ket": "LANJT JAGA DI KLINIK MJ", "attendance": [{"day": 1, "datang": "09.02", "pulang": "08.25"}, {"day": 8, "datang": "09.00", "pulang": "08.20"}, {"day": 15, "datang": "09.00", "pulang": "09.00"}, {"day": 22, "datang": "09.06", "pulang": "08.30"}, {"day": 29, "datang": "09.00", "pulang": "08.57"}]},
+            {"id": 25, "name": "dr. Putri Wulandari", "position": "Dokter Umum", "status": "Tetap", "clinic": "MGM24", "ket": "HABIS JAGA DI KLINIK BTA", "attendance": [{"day": 6, "datang": "09.40", "pulang": "09.00"}, {"day": 13, "datang": "09.34", "pulang": "09.00"}, {"day": 20, "datang": "09.44", "pulang": "09.00"}, {"day": 27, "datang": "09.30", "pulang": "09.00"}]},
+            {"id": 26, "name": "dr. Nafiz Aizal", "position": "Dokter Umum", "status": "Tetap", "clinic": "MGM24", "ket": "TELAT KARENA GAGE", "attendance": [{"day": 14, "datang": "10.15", "pulang": "09.00"}, {"day": 21, "datang": "10.08", "pulang": "09.00"}, {"day": 28, "datang": "10.10", "pulang": "09.00"}]},
+            {"id": 27, "name": "dr. Gabriella", "position": "Dokter Umum", "status": "Pengganti", "clinic": "MGM24", "ket": "", "attendance": [{"day": 5, "datang": "09.00", "pulang": "09.00"}, {"day": 12, "datang": "09.00", "pulang": "09.00"}]},
+            {"id": 28, "name": "dr. Ella", "position": "Dokter Umum", "status": "Pengganti", "clinic": "MGM24", "ket": "GANTI JAGA DR NAFIZ TGL 7", "attendance": [{"day": 7, "datang": "09.00", "pulang": "09.00"}, {"day": 19, "datang": "09.00", "pulang": "08.35"}]},
+            {"id": 31, "name": "dr. Humairah", "position": "Dokter Umum", "status": "Tetap", "clinic": "MGM24", "ket": "TELAT KARNA JALANAN DI TUTUP", "attendance": [{"day": 3, "datang": "09.10", "pulang": "09.00"}, {"day": 10, "datang": "09.05", "pulang": "09.00"}, {"day": 16, "datang": "09.10", "pulang": "09.00"}, {"day": 23, "datang": "09.15", "pulang": "09.00"}, {"day": 30, "datang": "09.40", "pulang": "09.00"}]},
+            {"id": 32, "name": "dr. Dwipa Ansori", "position": "Dokter Umum", "status": "Tetap", "clinic": "MJ", "ket": "", "attendance": [{"day": 4, "datang": "09.30", "pulang": "09.00"}, {"day": 11, "datang": "09.00", "pulang": "09.00"}, {"day": 18, "datang": "09.25", "pulang": "09.00"}, {"day": 25, "datang": "09.00", "pulang": "09.00"}]},
+            {"id": 33, "name": "dr. Nadila Nur Haspiani Putri", "position": "Dokter Umum", "status": "Tetap", "clinic": "MJ", "ket": "", "attendance": [{"day": 2, "datang": "09.00", "pulang": "09.00"}, {"day": 9, "datang": "09.00", "pulang": "09.00"}, {"day": 16, "datang": "09.00", "pulang": "09.00"}, {"day": 23, "datang": "09.00", "pulang": "09.00"}, {"day": 30, "datang": "09.00", "pulang": "09.00"}]},
+            {"id": 34, "name": "dr. Erpinna Lamria Siagian", "position": "Dokter Umum", "status": "Tetap", "clinic": "MJ", "ket": "", "attendance": [{"day": 5, "datang": "09.00", "pulang": "09.00"}, {"day": 6, "datang": "09.00", "pulang": "09.00"}, {"day": 12, "datang": "09.00", "pulang": "09.00"}, {"day": 13, "datang": "09.00", "pulang": "09.00"}, {"day": 19, "datang": "09.00", "pulang": "09.00"}, {"day": 20, "datang": "09.00", "pulang": "09.00"}, {"day": 26, "datang": "09.00", "pulang": "09.00"}, {"day": 27, "datang": "09.00", "pulang": "09.00"}]},
+            {"id": 35, "name": "dr. Muh. Alif", "position": "Dokter Umum", "status": "Tetap", "clinic": "MJ", "ket": "", "attendance": [{"day": 7, "datang": "09.00", "pulang": "09.00"}, {"day": 14, "datang": "09.00", "pulang": "09.00"}, {"day": 21, "datang": "09.00", "pulang": "09.00"}, {"day": 28, "datang": "09.00", "pulang": "09.00"}]},
+            {"id": 37, "name": "drg. Muhammad Fikri Prayodia", "position": "Dokter Gigi", "status": "Tetap", "clinic": "MJ", "ket": "", "attendance": [{"day": 1, "datang": "09.00", "pulang": "13.00"}, {"day": 6, "datang": "09.00", "pulang": "13.00"}, {"day": 8, "datang": "09.00", "pulang": "13.00"}, {"day": 14, "datang": "09.00", "pulang": "13.00"}, {"day": 15, "datang": "09.00", "pulang": "13.00"}, {"day": 21, "datang": "09.00", "pulang": "13.00"}, {"day": 22, "datang": "09.00", "pulang": "13.00"}, {"day": 28, "datang": "10.00", "pulang": "13.00"}]},
+            {"id": 38, "name": "drg. Rifqi Bayu Praditama", "position": "Dokter Gigi", "status": "Tetap", "clinic": "MJ", "ket": "", "attendance": [{"day": 2, "datang": "16.15", "pulang": "20.00"}, {"day": 3, "datang": "16.10", "pulang": "20.00"}, {"day": 9, "datang": "16.00", "pulang": "20.00"}, {"day": 10, "datang": "16.00", "pulang": "20.00"}, {"day": 16, "datang": "16.00", "pulang": "20.00"}, {"day": 17, "datang": "16.00", "pulang": "20.00"}, {"day": 23, "datang": "16.00", "pulang": "20.00"}, {"day": 24, "datang": "16.00", "pulang": "20.00"}, {"day": 30, "datang": "16.00", "pulang": "20.00"}]},
+            {"id": 39, "name": "drg. Farina", "position": "Dokter Gigi", "status": "Pengganti", "clinic": "MJ", "ket": "", "attendance": [{"day": 5, "datang": "09.00", "pulang": "13.00"}, {"day": 12, "datang": "09.00", "pulang": "13.00"}, {"day": 19, "datang": "09.00", "pulang": "13.00"}, {"day": 26, "datang": "09.00", "pulang": "13.00"}]},
+            {"id": 42, "name": "drg. Seldi Salsalbila", "position": "Dokter Gigi", "status": "Tetap", "clinic": "MJ", "ket": "", "attendance": [{"day": 13, "datang": "17.00", "pulang": "20.00"}, {"day": 20, "datang": "17.00", "pulang": "20.00"}, {"day": 27, "datang": "17.00", "pulang": "20.00"}]},
+            {"id": 48, "name": "dr. Achmad Imron", "position": "Dokter Umum", "status": "Pengganti", "clinic": "MM", "ket": "tanggal 11/10/2026 menggantikan dr dewi", "attendance": [{"day": 11, "datang": "09.00", "pulang": "09.00"}]},
+            {"id": 49, "name": "dr. Dewi Sartika Sianipar", "position": "Dokter Umum", "status": "Tetap", "clinic": "MM", "ket": "", "attendance": [{"day": 3, "datang": "09.00", "pulang": "09.00"}, {"day": 4, "datang": "09.00", "pulang": "08.30"}, {"day": 10, "datang": "09.00", "pulang": "09.00"}, {"day": 17, "datang": "09.00", "pulang": "09.00"}, {"day": 18, "datang": "09.00", "pulang": "09.00"}, {"day": 24, "datang": "09.00", "pulang": "09.00"}, {"day": 25, "datang": "09.00", "pulang": "09.00"}, {"day": 31, "datang": "09.00", "pulang": "09.00"}]},
+            {"id": 50, "name": "dr. Priska Anindya Hapsari HN", "position": "Dokter Umum", "status": "Tetap", "clinic": "MM", "ket": "", "attendance": [{"day": 1, "datang": "09.00", "pulang": "09.00"}, {"day": 7, "datang": "09.00", "pulang": "09.00"}, {"day": 8, "datang": "09.00", "pulang": "09.00"}, {"day": 14, "datang": "09.00", "pulang": "09.00"}, {"day": 15, "datang": "09.00", "pulang": "09.00"}, {"day": 21, "datang": "09.00", "pulang": "09.00"}, {"day": 22, "datang": "09.00", "pulang": "09.00"}, {"day": 28, "datang": "09.00", "pulang": "09.00"}, {"day": 29, "datang": "09.00", "pulang": "09.00"}]},
+            {"id": 52, "name": "dr. Roy Martin Alanam", "position": "Dokter Umum", "status": "Tetap", "clinic": "MM", "ket": "", "attendance": [{"day": 2, "datang": "09.50", "pulang": "09.00"}, {"day": 5, "datang": "09.00", "pulang": "09.00"}, {"day": 6, "datang": "09.00", "pulang": "09.00"}, {"day": 9, "datang": "09.00", "pulang": "09.00"}, {"day": 12, "datang": "09.00", "pulang": "09.00"}, {"day": 13, "datang": "09.00", "pulang": "09.00"}, {"day": 16, "datang": "09.00", "pulang": "09.00"}, {"day": 19, "datang": "09.00", "pulang": "09.00"}, {"day": 20, "datang": "09.00", "pulang": "09.00"}, {"day": 23, "datang": "09.00", "pulang": "08.45"}, {"day": 26, "datang": "09.00", "pulang": "09.00"}, {"day": 27, "datang": "09.00", "pulang": "09.00"}, {"day": 30, "datang": "09.00", "pulang": "09.00"}]},
+            {"id": 53, "name": "drg. Brigita Stefanie", "position": "Dokter Gigi", "status": "Tetap", "clinic": "MM", "ket": "", "attendance": [{"day": 2, "datang": "09.00", "pulang": "13.00"}, {"day": 6, "datang": "09.00", "pulang": "13.00"}, {"day": 13, "datang": "09.00", "pulang": "13.00"}, {"day": 16, "datang": "16.00", "pulang": "20.00"}, {"day": 20, "datang": "09.00", "pulang": "13.00"}, {"day": 21, "datang": "09.00", "pulang": "13.00"}, {"day": 23, "datang": "09.00", "pulang": "13.00"}, {"day": 27, "datang": "09.00", "pulang": "13.00"}, {"day": 28, "datang": "09.00", "pulang": "13.00"}, {"day": 30, "datang": "16.00", "pulang": "20.00"}, {"day": 31, "datang": "09.00", "pulang": "13.00"}]},
+            {"id": 55, "name": "drg. Insan Syah Alam", "position": "Dokter Gigi", "status": "Tetap", "clinic": "MM", "isPuskesmas": true, "ket": "Penyesuaian Shift Sore Puskesmas (16.30)", "attendance": [{"day": 1, "datang": "16.30", "pulang": "20.00", "isPuskesmas": true}, {"day": 7, "datang": "16.30", "pulang": "20.00", "isPuskesmas": true}, {"day": 8, "datang": "16.30", "pulang": "20.00", "isPuskesmas": true}, {"day": 14, "datang": "16.30", "pulang": "20.00", "isPuskesmas": true}, {"day": 15, "datang": "16.30", "pulang": "20.00", "isPuskesmas": true}]},
+            {"id": 56, "name": "drg. Rifqi Adi Kelvianto", "position": "Dokter Gigi", "status": "Tetap", "clinic": "MM", "isPuskesmas": true, "ket": "Penyesuaian Shift Sore Puskesmas (16.30) | Di gantikkan oleh drg Shannon tgl 02/10/2026", "attendance": [{"day": 5, "datang": "16.30", "pulang": "20.00", "isPuskesmas": true}, {"day": 9, "datang": "16.30", "pulang": "20.00", "isPuskesmas": true}, {"day": 12, "datang": "16.30", "pulang": "20.00", "isPuskesmas": true}, {"day": 16, "datang": "16.30", "pulang": "20.00", "isPuskesmas": true}, {"day": 19, "datang": "16.30", "pulang": "20.00", "isPuskesmas": true}, {"day": 22, "datang": "16.30", "pulang": "20.00", "isPuskesmas": true}, {"day": 23, "datang": "16.30", "pulang": "20.00", "isPuskesmas": true}, {"day": 26, "datang": "16.30", "pulang": "20.00", "isPuskesmas": true}, {"day": 29, "datang": "16.30", "pulang": "20.00", "isPuskesmas": true}, {"day": 30, "datang": "16.30", "pulang": "20.00", "isPuskesmas": true}]},
+            {"id": 57, "name": "drg. Fadliyah", "position": "Dokter Gigi", "status": "Tetap", "clinic": "MM", "ket": "drg Dila tgl 27/10/2026 jaga 2 shift pukul 09.00-13.00 siang lalu di lanjut sore 16.00-20.00 malam", "attendance": [{"day": 5, "datang": "09.00", "pulang": "13.00"}, {"day": 6, "datang": "16.00", "pulang": "20.00"}, {"day": 8, "datang": "09.00", "pulang": "13.00"}, {"day": 12, "datang": "09.05", "pulang": "13.00"}, {"day": 13, "datang": "16.00", "pulang": "20.00"}, {"day": 15, "datang": "09.00", "pulang": "13.00"}, {"day": 19, "datang": "09.00", "pulang": "13.00"}, {"day": 20, "datang": "16.00", "pulang": "20.00"}, {"day": 22, "datang": "09.00", "pulang": "13.00"}, {"day": 26, "datang": "09.00", "pulang": "13.00"}, {"day": 27, "datang": "09.00//16.00", "pulang": "13.00//20.00"}, {"day": 29, "datang": "09.00", "pulang": "13.00"}]},
+            {"id": 60, "name": "drg. Shannon Winnie", "position": "Dokter Gigi", "status": "Pengganti", "clinic": "MM", "ket": "", "attendance": [{"day": 2, "datang": "16.00", "pulang": "20.00"}]},
+            {"id": 61, "name": "dr. Berlian Maurise Hendrawati", "position": "Dokter Umum", "status": "Tetap", "clinic": "PM", "ket": "LANJUT JAGA DI MITRA CAKUNG", "attendance": [{"day": 4, "datang": "09.00", "pulang": "lanjut"}, {"day": 5, "datang": "lanjut", "pulang": "08.25"}, {"day": 11, "datang": "09.00", "pulang": "lanjut"}, {"day": 12, "datang": "lanjut", "pulang": "08.52"}, {"day": 18, "datang": "09.00", "pulang": "lanjut"}, {"day": 19, "datang": "lanjut", "pulang": "08.45"}, {"day": 25, "datang": "09.00", "pulang": "09.00"}]},
+            {"id": 62, "name": "dr. Dwipa Ansori", "position": "Dokter Umum", "status": "Tetap", "clinic": "PM", "ket": "LANJUT JAGA DI BTA", "attendance": [{"day": 2, "datang": "09.11", "pulang": "09.00"}, {"day": 6, "datang": "09.10", "pulang": "08.56"}, {"day": 8, "datang": "09.13", "pulang": "09.00"}, {"day": 9, "datang": "09.21", "pulang": "09.00"}, {"day": 13, "datang": "09.22", "pulang": "08.40"}, {"day": 20, "datang": "09.00", "pulang": "08.50"}, {"day": 23, "datang": "09.00", "pulang": "08.30"}]},
+            {"id": 67, "name": "drg. Della Safitri Sugiyanto", "position": "Dokter Gigi", "status": "Tetap", "clinic": "PM", "ket": "", "attendance": [{"day": 1, "datang": "09.05", "pulang": "13.00"}, {"day": 2, "datang": "16.10", "pulang": "20.00"}, {"day": 7, "datang": "09.23", "pulang": "13.00"}, {"day": 8, "datang": "09.05", "pulang": "13.00"}, {"day": 14, "datang": "09.00", "pulang": "13.00"}, {"day": 15, "datang": "09.00", "pulang": "13.00"}, {"day": 21, "datang": "09.00", "pulang": "13.00"}, {"day": 22, "datang": "09.05", "pulang": "13.00"}, {"day": 24, "datang": "16.12", "pulang": "20.00"}, {"day": 28, "datang": "09.00", "pulang": "13.00"}, {"day": 29, "datang": "09.09", "pulang": "13.00"}]},
+            {"id": 69, "name": "drg. Finna Oktaviani", "position": "Dokter Gigi", "status": "Tetap", "clinic": "PM", "ket": "", "attendance": [{"day": 4, "datang": "16.00", "pulang": "20.00"}, {"day": 9, "datang": "16.00", "pulang": "20.00"}, {"day": 11, "datang": "16.00", "pulang": "20.00"}, {"day": 13, "datang": "16.00", "pulang": "20.00"}, {"day": 18, "datang": "16.00", "pulang": "20.00"}, {"day": 19, "datang": "09.06", "pulang": "13.00"}, {"day": 20, "datang": "09.00", "pulang": "13.00"}, {"day": 25, "datang": "16.00", "pulang": "20.00"}]}
+        ];
+
+        // ==================== DATASET JADWAL TETAP PRAKTIK ====================
+        const defaultFixedSchedulesDataset = [
+            {
+                clinicName: "Klinik Pratama Medika",
+                code: "PRATAMA",
+                schedules: [
+                    { category: "Umum", time: "09.00 - 09.00 (24 Jam)", senin: "dr. Putri", selasa: "dr. Ica", rabu: "dr. Resky", kamis: "dr. Rizal", jumat: "dr. Putri", sabtu: "dr. Dwipa", minggu: "dr. Raja" },
+                    { category: "Gigi", time: "09.00 - 13.00 (Pagi)", senin: "drg. Lia", selasa: "drg. Lia", rabu: "-", kamis: "drg. Era", jumat: "drg. Lia", sabtu: "drg. Lilis", minggu: "Libur" },
+                    { category: "Gigi", time: "16.00 - 20.00 (Sore)", senin: "drg. Dilah", selasa: "drg. Lilis", rabu: "drg. Dilah", kamis: "drg. Lilis", jumat: "drg. Denta", sabtu: "drg. Denta", minggu: "Libur" },
+                    { category: "Sp. Kulit", time: "10.00 - 11.30 / 13.00", senin: "dr. Midi", selasa: "-", rabu: "-", kamis: "dr. Midi", jumat: "dr. Midi (13.00-15.00)*", sabtu: "-", minggu: "Libur" },
+                    { category: "Sp. THT", time: "08.00-10.00 / 16.00-18.00", senin: "dr. Anggri (08.00)", selasa: "dr. Anggri (16.00)", rabu: "dr. Anggri (16.00)", kamis: "dr. Anggri (08.00)", jumat: "-", sabtu: "-", minggu: "Libur" },
+                    { category: "Sp. Jantung", time: "14.00 - 16.00", senin: "dr. Erwin, Sp.JP", selasa: "dr. Erwin, Sp.JP", rabu: "-", kamis: "dr. Erwin, Sp.JP", jumat: "-", sabtu: "-", minggu: "Libur" },
+                    { category: "Sp. Anak", time: "15.00 - 18.00", senin: "-", selasa: "dr. Christine, Sp.A", rabu: "dr. Christine, Sp.A", kamis: "-", jumat: "-", sabtu: "dr. Christine, Sp.A", minggu: "Libur" }
+                ]
+            },
+            {
+                clinicName: "Klinik Mitra Cakung (CKG)",
+                code: "CKG",
+                schedules: [
+                    { category: "Umum", time: "09.00 - 09.00 (24 Jam)", senin: "dr. Rika Erna", selasa: "dr. Berlian", rabu: "dr. Berlian", kamis: "dr. Rika Erna", jumat: "dr. Melvin Balo", sabtu: "dr. M. Rizal", minggu: "dr. M. Rizal" },
+                    { category: "Gigi", time: "09.00 - 13.00 (Pagi)", senin: "drg. Dina Apriliana", selasa: "drg. M. Haidar", rabu: "drg. M. Haidar", kamis: "drg. Astu", jumat: "drg. Nadianisa", sabtu: "drg. Christopher Ryan", minggu: "Libur" },
+                    { category: "Gigi", time: "16.00 - 20.00 (Sore)", senin: "drg. Nadianisa", selasa: "drg. Christopher Ryan", rabu: "drg. Nadianisa", kamis: "drg. Christopher Ryan", jumat: "drg. Astu", sabtu: "drg. Dina Apriliana", minggu: "Libur" }
+                ]
+            },
+            {
+                clinicName: "Klinik Mitra Medika (MM)",
+                code: "MM",
+                schedules: [
+                    { category: "Umum", time: "09.00 - 09.00 (24 Jam)", senin: "dr. Roy Martin", selasa: "dr. Roy Martin", rabu: "dr. Raja Umar", kamis: "dr. Raja Umar", jumat: "dr. Roy Martin", sabtu: "dr. Priska Anindya", minggu: "dr. Dewi Sartika" },
+                    { category: "Gigi", time: "09.00 - 13.00 (Pagi)", senin: "drg. Fadliyah", selasa: "drg. Fadliyah", rabu: "drg. Brigita Stefanie", kamis: "drg. Brigita Stefanie", jumat: "drg. Fadliyah", sabtu: "drg. Ida Ayu", minggu: "Libur" },
+                    { category: "Gigi", time: "16.00 - 20.00 (Sore)", senin: "drg. Rifqi Adi", selasa: "drg. Brigita Stefanie", rabu: "drg. Insan Syah", kamis: "drg. Insan Syah", jumat: "drg. Rifqi Adi", sabtu: "drg. Cempaka Welen", minggu: "Libur" }
+                ]
+            },
+            {
+                clinicName: "Klinik MGM 24",
+                code: "MGM24",
+                schedules: [
+                    { category: "Umum", time: "09.00 - 09.00 (24 Jam)", senin: "dr. Hana", selasa: "dr. Putri Wulandari", rabu: "dr. Nafiz Aizal", kamis: "dr. Nadila Nur", jumat: "dr. Humairah", sabtu: "dr. Humairah", minggu: "dr. Humairah" }
+                ]
+            },
+            {
+                clinicName: "Klinik Citra Medika (CTM)",
+                code: "CTM",
+                schedules: [
+                    { category: "Umum", time: "09.00 - 09.00 (24 Jam)", senin: "dr. Raynhard Nicolas", selasa: "dr. Raynhard Nicolas", rabu: "dr. Raynhard Nicolas", kamis: "dr. Febrima Rahayu", jumat: "dr. Febrima Rahayu", sabtu: "dr. Sinsiwa Lamser", minggu: "dr. Sinsiwa Lamser" },
+                    { category: "Gigi", time: "09.00 - 13.00 (Pagi)", senin: "drg. Farhan Jordan", selasa: "drg. Abigail Marisca", rabu: "drg. Abigail Marisca", kamis: "drg. Farhan Jordan", jumat: "drg. Abigail Marisca", sabtu: "drg. Anisa Aulia", minggu: "Libur" },
+                    { category: "Gigi", time: "16.00 - 20.00 (Sore)", senin: "drg. Ruvi Putri", selasa: "drg. Khadijah", rabu: "drg. Khadijah", kamis: "drg. Anisa Aulia", jumat: "drg. Abigail Marisca", sabtu: "drg. Abigail Marisca", minggu: "Libur" }
+                ]
+            },
+            {
+                clinicName: "Klinik Prima Medika (PM)",
+                code: "PM",
+                schedules: [
+                    { category: "Umum", time: "09.00 - 09.00 (24 Jam)", senin: "dr. Berlian Maurise", selasa: "dr. Dwipa Ansori", rabu: "dr. Febrima Rahayu", kamis: "dr. Melvin Balo", jumat: "dr. Dwipa Ansori", sabtu: "dr. Febrima Rahayu", minggu: "dr. Sitti Atika" },
+                    { category: "Gigi", time: "09.00 - 13.00 (Pagi)", senin: "drg. Finna Oktaviani", selasa: "drg. Finna Oktaviani", rabu: "drg. Della Safitri", kamis: "drg. Della Safitri", jumat: "drg. Brigita Stefanie", sabtu: "drg. Cempaka Welen", minggu: "Libur" },
+                    { category: "Gigi", time: "16.00 - 20.00 (Sore)", senin: "drg. Brigita Stefanie", selasa: "drg. Finna Oktaviani", rabu: "drg. Abigail Marisca", kamis: "drg. Fadliyah", jumat: "drg. Fadliyah", sabtu: "drg. Della Safitri", minggu: "Libur" }
+                ]
+            },
+            {
+                clinicName: "Klinik Mitra Jatinegara (MJ)",
+                code: "MJ",
+                schedules: [
+                    { category: "Umum", time: "09.00 - 09.00 (24 Jam)", senin: "dr. Nadila Nur", selasa: "dr. Nadila Nur", rabu: "dr. Dwipa Ansori", kamis: "dr. Erpinna Lamria", jumat: "dr. Nadila Nur", sabtu: "dr. Muh. Alif", minggu: "dr. Dwipa Ansori" },
+                    { category: "Gigi", time: "09.00 - 13.00 (Pagi)", senin: "drg. M. Fikri", selasa: "drg. Farina", rabu: "drg. M. Fikri", kamis: "drg. Farina", jumat: "drg. Khadijah", sabtu: "drg. Khadijah", minggu: "Libur" },
+                    { category: "Gigi", time: "16.00 - 20.00 (Sore)", senin: "drg. Khadijah", selasa: "drg. Seldi Salsalbila", rabu: "drg. Rifqi Bayu P.", kamis: "drg. Seldi Salsalbila", jumat: "drg. Rifqi Bayu P.", sabtu: "drg. Rifqi Bayu P.", minggu: "Libur" }
+                ]
+            }
+        ];
+
+        // ==================== STATE & KONSTANTA ====================
+        let fixedSchedulesDataset = JSON.parse(localStorage.getItem('medika_schedules_data')) || JSON.parse(JSON.stringify(defaultFixedSchedulesDataset));
+        let doctorsState = JSON.parse(localStorage.getItem('medika_doctors_data')) || JSON.parse(JSON.stringify(rawDoctorDataset));
+        let selectedClinic = 'ALL';
+        let selectedScheduleClinic = 'ALL';
+        let selectedMonth = 10;
+        let selectedYear = 2026;
+        let syncIntervalTimer = null;
+        let absenSyncIntervalTimer = null;
+        let disciplineChartInstance = null;
+        let complianceChartInstance = null;
+
+        const monthNames = ["", "Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
+        const shortMonthNames = ["", "Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
+        const dayKeyByJsDay = ["minggu", "senin", "selasa", "rabu", "kamis", "jumat", "sabtu"];
+        const dayLabelByKey = { senin: "Senin", selasa: "Selasa", rabu: "Rabu", kamis: "Kamis", jumat: "Jumat", sabtu: "Sabtu", minggu: "Minggu" };
+
+        function getDaysInMonth(month, year) { return new Date(year, month, 0).getDate(); }
+        function getPeriodKey() { return `${selectedYear}-${String(selectedMonth).padStart(2, '0')}`; }
+
+        function ensureMultiPeriodStructure() {
+            doctorsState.forEach(doc => {
+                if (!doc.attendanceByPeriod) {
+                    doc.attendanceByPeriod = { "2026-10": doc.attendance ? [...doc.attendance] : [] };
+                }
+                if (doc.ket && doc.ket.toLowerCase().includes('puskesmas')) doc.isPuskesmas = true;
+            });
+        }
+        ensureMultiPeriodStructure();
+
+        function getDoctorPeriodAttendance(doc) {
+            const key = getPeriodKey();
+            if (!doc.attendanceByPeriod) doc.attendanceByPeriod = {};
+            if (!doc.attendanceByPeriod[key]) doc.attendanceByPeriod[key] = [];
+            return doc.attendanceByPeriod[key];
+        }
+
+        function changePeriod() {
+            selectedMonth = parseInt(document.getElementById('filter-month').value, 10);
+            selectedYear = parseInt(document.getElementById('filter-year').value, 10);
+            const fullLabel = `${monthNames[selectedMonth]} ${selectedYear}`;
+            document.getElementById('table-period-title').textContent = fullLabel;
+            document.getElementById('audit-period-title').textContent = fullLabel;
+            const syncPeriodLabel = document.getElementById('sync-absen-target-period');
+            if (syncPeriodLabel) syncPeriodLabel.textContent = fullLabel;
+            initFilters();
+            renderApp();
+            renderAuditCrossCheck();
+        }
+
+        function showToast(msg, isError = false) {
+            const toast = document.getElementById('toast-notification');
+            const icon = document.getElementById('toast-icon');
+            const text = document.getElementById('toast-message');
+            text.textContent = msg;
+            icon.className = isError ? 'fa-solid fa-circle-exclamation text-rose-400 text-base' : 'fa-solid fa-circle-check text-emerald-400 text-base';
+            toast.classList.remove('hidden', 'translate-y-2', 'opacity-0');
+            setTimeout(() => {
+                toast.classList.add('translate-y-2', 'opacity-0');
+                setTimeout(() => toast.classList.add('hidden'), 300);
+            }, 4000);
+        }
+
+        function switchMainTab(tabKey) {
+            const rekapSec = document.getElementById('section-rekap');
+            const jadwalSec = document.getElementById('section-jadwal');
+            const auditSec = document.getElementById('section-audit');
+
+            const tabRekapBtn = document.getElementById('nav-tab-rekap');
+            const tabJadwalBtn = document.getElementById('nav-tab-jadwal');
+            const tabAuditBtn = document.getElementById('nav-tab-audit');
+
+            const activeClass = "px-3.5 py-2 rounded-lg text-xs font-semibold transition flex items-center gap-2 bg-indigo-600 text-white shadow-sm";
+            const inactiveClass = "px-3.5 py-2 rounded-lg text-xs font-semibold transition flex items-center gap-2 text-indigo-200 hover:text-white hover:bg-indigo-800/50";
+
+            rekapSec.classList.add('hidden');
+            jadwalSec.classList.add('hidden');
+            auditSec.classList.add('hidden');
+            tabRekapBtn.className = inactiveClass;
+            tabJadwalBtn.className = inactiveClass;
+            tabAuditBtn.className = inactiveClass;
+
+            if (tabKey === 'rekap') {
+                rekapSec.classList.remove('hidden');
+                tabRekapBtn.className = activeClass;
+                renderPerformanceCharts();
+            } else if (tabKey === 'jadwal') {
+                jadwalSec.classList.remove('hidden');
+                tabJadwalBtn.className = activeClass;
+                renderFixedSchedules();
+            } else if (tabKey === 'audit') {
+                auditSec.classList.remove('hidden');
+                tabAuditBtn.className = activeClass;
+                renderAuditCrossCheck();
+            }
+        }
+
+        // ==================== UNDUH TEMPLATE EXCEL (.XLSX) ====================
+        function downloadAbsenTemplateExcel() {
+            const headerRow1 = ['No', 'Nama', 'Poli', 'Status', 'Klinik', 'Keterangan'];
+            const headerRow2 = ['', '', '', '', '', ''];
+            const merges = [
+                { s: { r: 0, c: 0 }, e: { r: 1, c: 0 } },
+                { s: { r: 0, c: 1 }, e: { r: 1, c: 1 } },
+                { s: { r: 0, c: 2 }, e: { r: 1, c: 2 } },
+                { s: { r: 0, c: 3 }, e: { r: 1, c: 3 } },
+                { s: { r: 0, c: 4 }, e: { r: 1, c: 4 } },
+                { s: { r: 0, c: 5 }, e: { r: 1, c: 5 } }
+            ];
+
+            for (let d = 1; d <= 31; d++) {
+                const startCol = headerRow1.length;
+                headerRow1.push(d, '');
+                headerRow2.push('Datang', 'Pulang');
+                merges.push({ s: { r: 0, c: startCol }, e: { r: 0, c: startCol + 1 } });
+            }
+
+            const sampleRow1 = [1, 'dr. Contoh Dokter Umum', 'Dokter Umum', 'Tetap', 'CKG', ''];
+            const sampleRow2 = [2, 'drg. Contoh Dokter Gigi', 'Dokter Gigi', 'Tetap', 'MM', 'Penyesuaian Shift Sore Puskesmas (16.30)'];
+            for (let d = 1; d <= 31; d++) {
+                if (d === 1) {
+                    sampleRow1.push('09.00', '09.00');
+                    sampleRow2.push('16.30', '20.00');
+                } else {
+                    sampleRow1.push('', '');
+                    sampleRow2.push('', '');
+                }
+            }
+
+            const wsData = [headerRow1, headerRow2, sampleRow1, sampleRow2];
+            const ws = XLSX.utils.aoa_to_sheet(wsData);
+            ws['!merges'] = merges;
+            const cols = [
+                { wch: 5 }, { wch: 28 }, { wch: 15 }, { wch: 12 }, { wch: 10 }, { wch: 36 }
+            ];
+            for (let i = 0; i < 62; i++) cols.push({ wch: 8 });
+            ws['!cols'] = cols;
+
+            const wb = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(wb, ws, `Absensi_${monthNames[selectedMonth]}_${selectedYear}`);
+            XLSX.writeFile(wb, `Template_Rekap_Absensi_Dokter_${monthNames[selectedMonth]}_${selectedYear}.xlsx`);
+            showToast('Template Excel Rekap Absensi (.xlsx) berhasil diunduh!');
+        }
+
+        function downloadJadwalTemplateExcel() {
+            const wsData = [
+                ['KLINIK MITRA CAKUNG (CKG)', '', '', '', '', '', '', '', ''],
+                ['Dokter', 'Jam', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu'],
+                ['Umum', '09.00 - 09.00 (24 Jam)', 'dr. Rika Erna', 'dr. Berlian', 'dr. Berlian', 'dr. Rika Erna', 'dr. Melvin Balo', 'dr. M. Rizal', 'dr. M. Rizal'],
+                ['Gigi', '09.00 - 13.00 (Pagi)', 'drg. Dina Apriliana', 'drg. M. Haidar', 'drg. M. Haidar', 'drg. Astu', 'drg. Nadianisa', 'drg. Christopher Ryan', 'Libur'],
+                ['', '16.00 - 20.00 (Sore)', 'drg. Nadianisa', 'drg. Christopher Ryan', 'drg. Nadianisa', 'drg. Christopher Ryan', 'drg. Astu', 'drg. Dina Apriliana', 'Libur'],
+                ['', '', '', '', '', '', '', '', ''],
+                ['KLINIK MITRA MEDIKA (MM)', '', '', '', '', '', '', '', ''],
+                ['Dokter', 'Jam', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu'],
+                ['Umum', '09.00 - 09.00 (24 Jam)', 'dr. Roy Martin', 'dr. Roy Martin', 'dr. Raja Umar', 'dr. Raja Umar', 'dr. Roy Martin', 'dr. Priska Anindya', 'dr. Dewi Sartika'],
+                ['Gigi', '09.00 - 13.00 (Pagi)', 'drg. Fadliyah', 'drg. Fadliyah', 'drg. Brigita Stefanie', 'drg. Brigita Stefanie', 'drg. Fadliyah', 'drg. Ida Ayu', 'Libur'],
+                ['', '16.00 - 20.00 (Sore)', 'drg. Rifqi Adi', 'drg. Brigita Stefanie', 'drg. Insan Syah', 'drg. Insan Syah', 'drg. Rifqi Adi', 'drg. Cempaka Welen', 'Libur']
+            ];
+
+            const ws = XLSX.utils.aoa_to_sheet(wsData);
+            ws['!merges'] = [
+                { s: { r: 0, c: 0 }, e: { r: 0, c: 8 } },
+                { s: { r: 6, c: 0 }, e: { r: 6, c: 8 } }
+            ];
+            ws['!cols'] = [
+                { wch: 16 }, { wch: 24 }, { wch: 22 }, { wch: 22 }, { wch: 22 }, { wch: 22 }, { wch: 22 }, { wch: 22 }, { wch: 18 }
+            ];
+
+            const wb = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(wb, ws, 'Jadwal_Tetap_Praktik');
+            XLSX.writeFile(wb, 'Template_Jadwal_Tetap_Praktik_Dokter.xlsx');
+            showToast('Template Excel Jadwal Tetap (.xlsx) berhasil diunduh!');
+        }
+
+        // ==================== EVALUASI KEDISIPLINAN ====================
+        function parseTimeToMinutes(tStr) {
+            if (!tStr) return null;
+            const raw = String(tStr).trim().toLowerCase();
+            if (raw.includes('nan') || raw.includes('lanjut') || raw === '-') return null;
+            const isPM = raw.includes('pm');
+            let clean = raw.replace(',', '.').replace(/[^0-9\.:]/g, '');
+            if (!clean) return null;
+
+            try {
+                let hours = 0, mins = 0;
+                if (clean.includes(':')) {
+                    let parts = clean.split(':');
+                    hours = parseInt(parts[0], 10);
+                    mins = parseInt(parts[1] || '0', 10);
+                } else if (clean.includes('.')) {
+                    let parts = clean.split('.');
+                    hours = parseInt(parts[0], 10);
+                    mins = parseInt(parts[1] || '0', 10);
+                } else if (clean.length === 4) {
+                    hours = parseInt(clean.substring(0, 2), 10);
+                    mins = parseInt(clean.substring(2), 10);
+                } else if (clean.length <= 2) {
+                    hours = parseInt(clean, 10);
+                    mins = 0;
+                } else {
+                    return null;
+                }
+                if (isNaN(hours) || isNaN(mins)) return null;
+                if (isPM && hours < 12) hours += 12;
+                return hours * 60 + mins;
+            } catch (e) { return null; }
+        }
+
+        function evaluateDayRecord(doc, dayRecord) {
+            const datangParts = String(dayRecord.datang || '').split('//').map(s => s.trim()).filter(Boolean);
+            const pulangParts = String(dayRecord.pulang || '').split('//').map(s => s.trim()).filter(Boolean);
+            const sessionCount = Math.max(datangParts.length, pulangParts.length, 1);
+
+            const isPuskesmas = Boolean(dayRecord.isPuskesmas || doc.isPuskesmas || (doc.ket && doc.ket.toLowerCase().includes('puskesmas')));
+            const results = [];
+
+            for (let i = 0; i < sessionCount; i++) {
+                const dStr = datangParts[i] || '';
+                const pStr = pulangParts[i] || '';
+                const dMin = parseTimeToMinutes(dStr);
+                const pMin = parseTimeToMinutes(pStr);
+
+                let isLate = false, minsLate = 0, expectedStart = "09.00";
+                let isEarly = false, minsEarly = 0, expectedEnd = "";
+                let shiftType = "24JAM";
+
+                if (doc.position.toLowerCase().includes('umum')) {
+                    shiftType = "24JAM";
+                    expectedStart = "09.00";
+                    if (dMin !== null && dMin > 550) { isLate = true; minsLate = dMin - 540; }
+                    if (pMin !== null && pMin < 540 && pMin > 300) { isEarly = true; minsEarly = 540 - pMin; expectedEnd = "09.00"; }
+                } else {
+                    const isAfternoon = (dMin !== null && dMin >= 840) || (dMin === null && pMin !== null && pMin >= 960);
+                    if (!isAfternoon) {
+                        shiftType = "PAGI";
+                        expectedStart = "09.00";
+                        if (dMin !== null && dMin > 550) { isLate = true; minsLate = dMin - 540; }
+                    } else {
+                        shiftType = "SORE";
+                        if (doc.name.toLowerCase().includes('seldi')) {
+                            expectedStart = "17.00";
+                            if (dMin !== null && dMin > 1030) { isLate = true; minsLate = dMin - 1020; }
+                        } else if (isPuskesmas) {
+                            expectedStart = "16.30 (Puskesmas)";
+                            if (dMin !== null && dMin > 1000) { isLate = true; minsLate = dMin - 990; }
+                        } else {
+                            expectedStart = "16.00";
+                            if (dMin !== null && dMin > 970) { isLate = true; minsLate = dMin - 960; }
+                        }
+                    }
+
+                    if (pMin !== null) {
+                        if (pMin < 765 && pMin >= 600) { isEarly = true; minsEarly = 780 - pMin; expectedEnd = "13.00"; }
+                        else if (pMin < 1185 && pMin >= 1020) { isEarly = true; minsEarly = 1200 - pMin; expectedEnd = "20.00"; }
+                    }
+                }
+                results.push({ isLate, minsLate, expectedStart, isEarly, minsEarly, expectedEnd, isPuskesmas, shiftType });
+            }
+
+            return {
+                sessions: results,
+                totalSessions: sessionCount,
+                lateCount: results.filter(r => r.isLate).length,
+                earlyCount: results.filter(r => r.isEarly).length,
+                isPuskesmas
+            };
+        }
+
+        // ==================== CROSS-CHECK JADWAL VS ABSENSI ====================
+        function normalizeDoctorNameTokens(name) {
+            return String(name || '')
+                .toLowerCase()
+                .replace(/\b(drg|dr|sp\.[a-z]+|hj|h)\b\.?/gi, '')
+                .replace(/[^a-z\s]/g, ' ')
+                .split(/\s+/)
+                .filter(t => t.length >= 2);
+        }
+
+        function isDoctorNameMatch(scheduleName, attendanceName) {
+            const schedTokens = normalizeDoctorNameTokens(scheduleName);
+            const attTokens = normalizeDoctorNameTokens(attendanceName);
+            if (schedTokens.length === 0 || attTokens.length === 0) return false;
+
+            const nonInitialTokens = schedTokens.filter(t => t.length > 1);
+            if (nonInitialTokens.length > 0) {
+                const allMatch = nonInitialTokens.every(st =>
+                    attTokens.some(at => at === st || at.startsWith(st) || st.startsWith(at))
+                );
+                if (allMatch) return true;
+            }
+            return attTokens.some(at => at === schedTokens[0] || at.startsWith(schedTokens[0]));
+        }
+
+        function classifyScheduleShiftType(category, timeStr) {
+            const catLower = String(category || '').toLowerCase();
+            const tLower = String(timeStr || '').toLowerCase();
+            if (catLower.includes('umum')) return '24JAM';
+            if (catLower.includes('gigi')) {
+                if (tLower.includes('16.') || tLower.includes('17.') || tLower.includes('sore')) return 'SORE';
+                return 'PAGI';
+            }
+            return 'SPESIALIS';
+        }
+
+        function buildAuditCrossCheckData() {
+            const daysInMonth = getDaysInMonth(selectedMonth, selectedYear);
+            const activeClinicsInAttendance = new Set(doctorsState.map(d => d.clinic.toUpperCase()));
+            const auditEntries = [];
+
+            fixedSchedulesDataset.forEach(unit => {
+                const clinicCode = (unit.code || '').toUpperCase();
+                if (!activeClinicsInAttendance.has(clinicCode)) return;
+
+                unit.schedules.forEach(sch => {
+                    const shiftType = classifyScheduleShiftType(sch.category, sch.time);
+                    if (shiftType === 'SPESIALIS') return;
+
+                    for (let day = 1; day <= daysInMonth; day++) {
+                        const dateObj = new Date(selectedYear, selectedMonth - 1, day);
+                        const dayKey = dayKeyByJsDay[dateObj.getDay()];
+                        const scheduledDocRaw = (sch[dayKey] || '').trim();
+                        if (!scheduledDocRaw || scheduledDocRaw === '-' || scheduledDocRaw.toLowerCase().includes('libur')) continue;
+
+                        const clinicDocs = doctorsState.filter(d => d.clinic.toUpperCase() === clinicCode);
+                        const presentOnSlot = [];
+
+                        clinicDocs.forEach(doc => {
+                            const periodAtt = getDoctorPeriodAttendance(doc);
+                            const dayRec = periodAtt.find(a => a.day === day);
+                            if (!dayRec) return;
+
+                            const evalRes = evaluateDayRecord(doc, dayRec);
+                            if (evalRes.sessions.some(s => s.shiftType === shiftType)) {
+                                presentOnSlot.push({ doc, dayRec, evalRes });
+                            }
+                        });
+
+                        const scheduledMatch = presentOnSlot.find(p => isDoctorNameMatch(scheduledDocRaw, p.doc.name));
+                        let status = 'EMPTY', actualDoctorNames = [], detailNote = '';
+
+                        if (scheduledMatch) {
+                            status = 'FULFILLED';
+                            actualDoctorNames = [scheduledMatch.doc.name];
+                            detailNote = `Datang ${scheduledMatch.dayRec.datang || '-'} • Pulang ${scheduledMatch.dayRec.pulang || '-'}`;
+                        } else if (presentOnSlot.length > 0) {
+                            status = 'SUBSTITUTED';
+                            actualDoctorNames = presentOnSlot.map(p => `${p.doc.name} (${p.doc.status})`);
+                            detailNote = presentOnSlot.map(p => p.doc.ket).filter(Boolean).join(' | ') || `Digantikan oleh ${presentOnSlot[0].doc.name}`;
+                        } else {
+                            status = 'EMPTY';
+                            detailNote = 'Tidak ada catatan kehadiran maupun dokter pengganti pada tanggal ini.';
+                        }
+
+                        auditEntries.push({
+                            day, dayKey, dayLabel: dayLabelByKey[dayKey], clinicCode, clinicName: unit.clinicName,
+                            category: sch.category, time: sch.time, shiftType, scheduledDoctor: scheduledDocRaw,
+                            status, actualDoctorNames, detailNote
+                        });
+                    }
+                });
+            });
+            return auditEntries;
+        }
+
+        function renderAuditCrossCheck() {
+            const allEntries = buildAuditCrossCheckData();
+            const clinicFilter = document.getElementById('audit-filter-clinic').value;
+            const statusFilter = document.getElementById('audit-filter-status').value;
+            const poliFilter = document.getElementById('audit-filter-poli').value;
+            const searchFilter = document.getElementById('audit-search-input').value.toLowerCase().trim();
+
+            const scopeEntries = allEntries.filter(e => {
+                if (clinicFilter !== 'ALL' && e.clinicCode !== clinicFilter) return false;
+                if (poliFilter !== 'ALL' && !e.category.toLowerCase().includes(poliFilter.toLowerCase())) return false;
+                return true;
+            });
+
+            const totalSlots = scopeEntries.length;
+            const fulfilledCount = scopeEntries.filter(e => e.status === 'FULFILLED').length;
+            const substitutedCount = scopeEntries.filter(e => e.status === 'SUBSTITUTED').length;
+            const emptyCount = scopeEntries.filter(e => e.status === 'EMPTY').length;
+            const complianceRate = totalSlots > 0 ? Math.round((fulfilledCount / totalSlots) * 100) : 0;
+
+            document.getElementById('audit-stat-total').textContent = totalSlots;
+            document.getElementById('audit-stat-fulfilled').textContent = fulfilledCount;
+            document.getElementById('audit-stat-rate').textContent = `${complianceRate}% Hadir Mandiri`;
+            document.getElementById('audit-stat-substituted').textContent = substitutedCount;
+            document.getElementById('audit-stat-empty').textContent = emptyCount;
+
+            const totalEmptyAll = allEntries.filter(e => e.status === 'EMPTY').length;
+            const navBadge = document.getElementById('nav-audit-badge');
+            if (totalEmptyAll > 0) {
+                navBadge.textContent = totalEmptyAll;
+                navBadge.classList.remove('hidden');
+            } else {
+                navBadge.classList.add('hidden');
+            }
+
+            const docSummaryMap = {};
+            scopeEntries.forEach(e => {
+                const key = `${e.clinicCode}|${e.category}|${e.scheduledDoctor}`;
+                if (!docSummaryMap[key]) {
+                    docSummaryMap[key] = { doctor: e.scheduledDoctor, clinic: e.clinicCode, category: e.category, total: 0, fulfilled: 0, substituted: 0, empty: 0 };
+                }
+                docSummaryMap[key].total++;
+                if (e.status === 'FULFILLED') docSummaryMap[key].fulfilled++;
+                else if (e.status === 'SUBSTITUTED') docSummaryMap[key].substituted++;
+                else docSummaryMap[key].empty++;
+            });
+
+            const summaryList = Object.values(docSummaryMap).filter(s => {
+                if (!searchFilter) return true;
+                return s.doctor.toLowerCase().includes(searchFilter) || s.clinic.toLowerCase().includes(searchFilter);
+            }).sort((a, b) => b.empty - a.empty || a.doctor.localeCompare(b.doctor));
+
+            const summaryBody = document.getElementById('audit-doctor-summary-body');
+            summaryBody.innerHTML = '';
+            document.getElementById('audit-doctor-summary-count').textContent = `${summaryList.length} dokter terjadwal`;
+
+            if (summaryList.length === 0) {
+                summaryBody.innerHTML = `<tr><td colspan="8" class="py-6 text-center text-slate-400 italic">Tidak ada data dokter tetap yang cocok dengan filter.</td></tr>`;
+            } else {
+                summaryList.forEach(s => {
+                    const pct = s.total > 0 ? Math.round((s.fulfilled / s.total) * 100) : 0;
+                    const barColor = pct >= 85 ? 'bg-emerald-500' : pct >= 60 ? 'bg-amber-500' : 'bg-rose-500';
+                    const tr = document.createElement('tr');
+                    tr.className = 'hover:bg-slate-50 text-xs';
+                    tr.innerHTML = `
+                        <td class="py-2.5 px-4 font-bold text-slate-900">${s.doctor}</td>
+                        <td class="py-2.5 px-4 font-bold text-indigo-900">${s.clinic}</td>
+                        <td class="py-2.5 px-4">${s.category}</td>
+                        <td class="py-2.5 px-4 text-center font-semibold">${s.total}x</td>
+                        <td class="py-2.5 px-4 text-center font-bold text-emerald-600">${s.fulfilled}x</td>
+                        <td class="py-2.5 px-4 text-center font-bold text-blue-600">${s.substituted}x</td>
+                        <td class="py-2.5 px-4 text-center">${s.empty > 0 ? `<span class="px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 font-bold">${s.empty}x Kosong</span>` : `<span class="text-slate-400">0</span>`}</td>
+                        <td class="py-2.5 px-4">
+                            <div class="flex items-center justify-center gap-2">
+                                <div class="w-16 bg-slate-200 rounded-full h-1.5 overflow-hidden"><div class="${barColor} h-1.5" style="width: ${pct}%"></div></div>
+                                <span class="font-bold text-slate-700 w-9 text-right">${pct}%</span>
+                            </div>
+                        </td>
+                    `;
+                    summaryBody.appendChild(tr);
+                });
+            }
+
+            const filteredLogs = scopeEntries.filter(e => {
+                if (statusFilter === 'ANOMALY' && e.status === 'FULFILLED') return false;
+                if (statusFilter === 'EMPTY' && e.status !== 'EMPTY') return false;
+                if (statusFilter === 'SUBSTITUTED' && e.status !== 'SUBSTITUTED') return false;
+                if (statusFilter === 'FULFILLED' && e.status !== 'FULFILLED') return false;
+                if (searchFilter) {
+                    const matchSched = e.scheduledDoctor.toLowerCase().includes(searchFilter);
+                    const matchActual = e.actualDoctorNames.some(n => n.toLowerCase().includes(searchFilter));
+                    if (!matchSched && !matchActual) return false;
+                }
+                return true;
+            });
+
+            const auditBody = document.getElementById('audit-table-body');
+            auditBody.innerHTML = '';
+            document.getElementById('audit-row-count').textContent = `Menampilkan ${filteredLogs.length} slot jadwal`;
+
+            if (filteredLogs.length === 0) {
+                auditBody.innerHTML = `<tr><td colspan="7" class="py-8 text-center text-slate-400 italic">Tidak ada temuan jadwal pada kategori filter ini.</td></tr>`;
+                return;
+            }
+
+            filteredLogs.forEach(item => {
+                const tr = document.createElement('tr');
+                tr.className = item.status === 'EMPTY' ? 'bg-rose-50/40 hover:bg-rose-50/70 transition text-xs' : 'hover:bg-slate-50 transition text-xs';
+
+                let badgeHtml = '';
+                if (item.status === 'FULFILLED') badgeHtml = `<span class="px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 font-bold text-[11px] inline-flex items-center gap-1"><i class="fa-solid fa-check"></i> Sesuai Jadwal</span>`;
+                else if (item.status === 'SUBSTITUTED') badgeHtml = `<span class="px-2.5 py-1 rounded-full bg-blue-100 text-blue-800 font-bold text-[11px] inline-flex items-center gap-1"><i class="fa-solid fa-repeat"></i> Digantikan</span>`;
+                else badgeHtml = `<span class="px-2.5 py-1 rounded-full bg-rose-100 text-rose-800 font-bold text-[11px] inline-flex items-center gap-1"><i class="fa-solid fa-circle-xmark"></i> Jadwal Kosong</span>`;
+
+                const actualHtml = item.actualDoctorNames.length > 0
+                    ? `<span class="font-semibold text-slate-800 block">${item.actualDoctorNames.join(', ')}</span><span class="text-[11px] text-slate-500">${item.detailNote}</span>`
+                    : `<span class="text-rose-600 font-semibold italic">Belum ada absensi tercatat</span><span class="block text-[11px] text-slate-500">${item.detailNote}</span>`;
+
+                const matchedDocObj = doctorsState.find(d => d.clinic.toUpperCase() === item.clinicCode && isDoctorNameMatch(item.scheduledDoctor, d.name));
+                const actionBtn = item.status === 'EMPTY'
+                    ? `<button onclick="quickFillMissingShift('${item.clinicCode}', '${item.scheduledDoctor.replace(/'/g, "\\'")}', ${item.day}, '${item.shiftType}', ${matchedDocObj ? matchedDocObj.id : 'null'})" class="px-2.5 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold rounded-lg text-[11px] transition inline-flex items-center gap-1 shadow-sm"><i class="fa-solid fa-plus"></i> Input Absen</button>`
+                    : `<span class="text-slate-400 text-[11px]">Terverifikasi</span>`;
+
+                tr.innerHTML = `
+                    <td class="py-3 px-4 whitespace-nowrap">
+                        <span class="font-bold text-slate-900">${item.day} ${shortMonthNames[selectedMonth]} ${selectedYear}</span>
+                        <span class="block text-[11px] text-slate-500">${item.dayLabel}</span>
+                    </td>
+                    <td class="py-3 px-4 font-bold text-indigo-900">${item.clinicCode}</td>
+                    <td class="py-3 px-4"><span class="font-semibold text-slate-800">${item.category}</span><span class="block text-[11px] text-slate-500">${item.time}</span></td>
+                    <td class="py-3 px-4 font-bold text-slate-900">${item.scheduledDoctor}</td>
+                    <td class="py-3 px-4">${actualHtml}</td>
+                    <td class="py-3 px-4">${badgeHtml}</td>
+                    <td class="py-3 px-4 text-center">${actionBtn}</td>
+                `;
+                auditBody.appendChild(tr);
+            });
+        }
+
+        function quickFillMissingShift(clinicCode, scheduledDocName, day, shiftType, preselectDocId) {
+            openAddAttendanceModal(preselectDocId);
+            document.getElementById('add-att-day').value = day;
+            if (shiftType === 'SORE') { document.getElementById('add-att-datang').value = '16.00'; document.getElementById('add-att-pulang').value = '20.00'; }
+            else if (shiftType === 'PAGI') { document.getElementById('add-att-datang').value = '09.00'; document.getElementById('add-att-pulang').value = '13.00'; }
+            else { document.getElementById('add-att-datang').value = '09.00'; document.getElementById('add-att-pulang').value = '09.00'; }
+            showToast(`Silakan lengkapi absensi ${scheduledDocName} (${clinicCode}) tanggal ${day}.`);
+        }
+
+        function exportAuditToExcel() {
+            const entries = buildAuditCrossCheckData();
+            if (entries.length === 0) { showToast('Tidak ada data audit untuk diekspor.', true); return; }
+            const exportRows = entries.map((e, idx) => ({
+                No: idx + 1, Periode: `${monthNames[selectedMonth]} ${selectedYear}`, Tanggal: `${e.day}/${selectedMonth}/${selectedYear}`,
+                Hari: e.dayLabel, Klinik: e.clinicCode, Poli: e.category, Jam_Jadwal: e.time, Dokter_Terjadwal: e.scheduledDoctor,
+                Realisasi_Dokter: e.actualDoctorNames.join(', ') || 'KOSONG',
+                Status_Audit: e.status === 'FULFILLED' ? 'Sesuai Jadwal' : e.status === 'SUBSTITUTED' ? 'Digantikan Pengganti' : 'Jadwal Kosong',
+                Keterangan: e.detailNote
+            }));
+            const ws = XLSX.utils.json_to_sheet(exportRows);
+            const wb = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(wb, ws, 'Audit_Jadwal_Dokter');
+            XLSX.writeFile(wb, `Audit_Jadwal_vs_Absensi_${monthNames[selectedMonth]}_${selectedYear}.xlsx`);
+            showToast('Laporan Audit Cross-Check berhasil diunduh (.xlsx)!');
+        }
+
+        function exportRekapToExcel() {
+            const fullPeriod = `${monthNames[selectedMonth]} ${selectedYear}`;
+            const rows = doctorsState.map((doc, idx) => {
+                const attList = getDoctorPeriodAttendance(doc);
+                let shifts = 0, late = 0, early = 0;
+                attList.forEach(a => {
+                    const res = evaluateDayRecord(doc, a);
+                    shifts += res.totalSessions; late += res.lateCount; early += res.earlyCount;
+                });
+                const onTimePct = shifts > 0 ? `${Math.round(((shifts - late) / shifts) * 100)}%` : '-';
+                return {
+                    No: idx + 1, Periode: fullPeriod, Nama_Dokter: doc.name, Poli: doc.position, Status: doc.status,
+                    Klinik: doc.clinic, Aturan_Puskesmas_1630: doc.isPuskesmas ? 'Ya' : 'Tidak',
+                    Total_Shift: shifts, OnTime_Rate: onTimePct, Terlambat_Lebih_10m: late, Pulang_Lebih_Awal: early, Catatan_Operasional: doc.ket || '-'
+                };
+            });
+            const ws = XLSX.utils.json_to_sheet(rows);
+            const wb = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(wb, ws, 'Rekap_Kinerja_Dokter');
+            XLSX.writeFile(wb, `Rekap_Absensi_Dokter_${monthNames[selectedMonth]}_${selectedYear}.xlsx`);
+            showToast('Laporan Rekap Absensi berhasil diunduh (.xlsx)!');
+        }
+
+        // ==================== GRAFIK EVALUASI KINERJA (CHART.JS) ====================
+        function renderPerformanceCharts() {
+            const fullLabel = `${monthNames[selectedMonth]} ${selectedYear}`;
+            const badge1 = document.getElementById('chart-period-badge-1');
+            const badge2 = document.getElementById('chart-period-badge-2');
+            if (badge1) badge1.textContent = fullLabel;
+            if (badge2) badge2.textContent = fullLabel;
+
+            const clinicCodes = ['CKG', 'CTM', 'MGM24', 'MJ', 'MM', 'PM'];
+            const onTimeData = [], lateData = [], earlyData = [];
+
+            clinicCodes.forEach(code => {
+                let shifts = 0, late = 0, early = 0;
+                doctorsState.filter(d => d.clinic.toUpperCase() === code).forEach(doc => {
+                    getDoctorPeriodAttendance(doc).forEach(a => {
+                        const res = evaluateDayRecord(doc, a);
+                        shifts += res.totalSessions; late += res.lateCount; early += res.earlyCount;
+                    });
+                });
+                onTimeData.push(Math.max(0, shifts - late));
+                lateData.push(late);
+                earlyData.push(early);
+            });
+
+            const ctx1 = document.getElementById('clinicDisciplineChart');
+            if (ctx1) {
+                if (disciplineChartInstance) disciplineChartInstance.destroy();
+                disciplineChartInstance = new Chart(ctx1, {
+                    type: 'bar',
+                    data: {
+                        labels: clinicCodes,
+                        datasets: [
+                            { label: 'Tepat Waktu', data: onTimeData, backgroundColor: '#10b981', borderRadius: 4 },
+                            { label: 'Terlambat (>10m)', data: lateData, backgroundColor: '#f59e0b', borderRadius: 4 },
+                            { label: 'Pulang Cepat', data: earlyData, backgroundColor: '#8b5cf6', borderRadius: 4 }
+                        ]
+                    },
+                    options: {
+                        responsive: true, maintainAspectRatio: false,
+                        plugins: { legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 11, family: 'Inter' } } } },
+                        scales: {
+                            x: { stacked: true, grid: { display: false }, ticks: { font: { size: 11, weight: 'bold' } } },
+                            y: { stacked: true, beginAtZero: true, ticks: { precision: 0, font: { size: 11 } } }
+                        }
+                    }
+                });
+            }
+
+            const ctx2 = document.getElementById('clinicComplianceChart');
+            if (ctx2) {
+                const auditAll = buildAuditCrossCheckData();
+                const fulfilledPct = [], substitutedPct = [], emptyPct = [];
+
+                clinicCodes.forEach(code => {
+                    const items = auditAll.filter(e => e.clinicCode === code);
+                    const total = items.length;
+                    if (total === 0) { fulfilledPct.push(0); substitutedPct.push(0); emptyPct.push(0); }
+                    else {
+                        fulfilledPct.push(Math.round((items.filter(e => e.status === 'FULFILLED').length / total) * 100));
+                        substitutedPct.push(Math.round((items.filter(e => e.status === 'SUBSTITUTED').length / total) * 100));
+                        emptyPct.push(Math.round((items.filter(e => e.status === 'EMPTY').length / total) * 100));
+                    }
+                });
+
+                if (complianceChartInstance) complianceChartInstance.destroy();
+                complianceChartInstance = new Chart(ctx2, {
+                    type: 'bar',
+                    data: {
+                        labels: clinicCodes,
+                        datasets: [
+                            { label: 'Dokter Tetap Hadir (%)', data: fulfilledPct, backgroundColor: '#4f46e5', borderRadius: 4 },
+                            { label: 'Digantikan Pengganti (%)', data: substitutedPct, backgroundColor: '#38bdf8', borderRadius: 4 },
+                            { label: 'Jadwal Kosong (%)', data: emptyPct, backgroundColor: '#f43f5e', borderRadius: 4 }
+                        ]
+                    },
+                    options: {
+                        indexAxis: 'y', responsive: true, maintainAspectRatio: false,
+                        plugins: {
+                            legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 11, family: 'Inter' } } },
+                            tooltip: { callbacks: { label: (ctx) => `${ctx.dataset.label}: ${ctx.parsed.x}%` } }
+                        },
+                        scales: {
+                            x: { stacked: true, max: 100, ticks: { callback: (v) => v + '%', font: { size: 11 } } },
+                            y: { stacked: true, grid: { display: false }, ticks: { font: { size: 11, weight: 'bold' } } }
+                        }
+                    }
+                });
+            }
+        }
+
+        // ==================== RENDERING UTAMA & FILTER ====================
+        function initFilters() {
+            const daysInMonth = getDaysInMonth(selectedMonth, selectedYear);
+            const mName = monthNames[selectedMonth];
+            const dateSelect = document.getElementById('filter-date');
+            const prevVal = dateSelect.value;
+            dateSelect.innerHTML = `<option value="ALL">Semua Tanggal (1 - ${daysInMonth} ${shortMonthNames[selectedMonth]})</option>`;
+            for (let i = 1; i <= daysInMonth; i++) {
+                let opt = document.createElement('option');
+                opt.value = i;
+                opt.textContent = `Tanggal ${i} ${mName} ${selectedYear}`;
+                dateSelect.appendChild(opt);
+            }
+            if (prevVal !== 'ALL' && parseInt(prevVal, 10) <= daysInMonth) dateSelect.value = prevVal;
+
+            const clinics = ['ALL', 'CKG', 'CTM', 'MGM24', 'MJ', 'MM', 'PM', 'PRATAMA'];
+            const clinicContainer = document.getElementById('clinic-chips');
+            clinicContainer.innerHTML = '';
+            clinics.forEach(c => {
+                let btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = `px-3 py-1.5 rounded-lg text-xs font-semibold transition border ${selectedClinic === c ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm' : 'bg-slate-100 text-slate-600 border-slate-200 hover:bg-slate-200'}`;
+                btn.textContent = c === 'ALL' ? 'Semua Klinik' : `Klinik ${c}`;
+                btn.onclick = () => { selectedClinic = c; initFilters(); renderApp(); };
+                clinicContainer.appendChild(btn);
+            });
+
+            const scheduleClinics = [{ key: 'ALL', label: 'Semua Unit Klinik' }, ...fixedSchedulesDataset.map(u => ({ key: u.clinicName, label: u.clinicName.replace(/^Klinik\s+/i, '') }))];
+            const scheduleClinicContainer = document.getElementById('schedule-clinic-chips');
+            scheduleClinicContainer.innerHTML = '';
+            scheduleClinics.forEach(c => {
+                let btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = `px-3 py-1.5 rounded-lg text-xs font-semibold transition border ${selectedScheduleClinic === c.key ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm' : 'bg-slate-100 text-slate-600 border-slate-200 hover:bg-slate-200'}`;
+                btn.textContent = c.label;
+                btn.onclick = () => { selectedScheduleClinic = c.key; initFilters(); renderFixedSchedules(); };
+                scheduleClinicContainer.appendChild(btn);
+            });
+        }
+
+        function renderApp() {
+            const searchVal = document.getElementById('search-input').value.toLowerCase().trim();
+            const dateVal = document.getElementById('filter-date').value;
+            const posVal = document.getElementById('filter-position').value;
+            const statusVal = document.getElementById('filter-status').value;
+            const disciplineVal = document.getElementById('filter-discipline').value;
+
+            let totalDoctors = 0, totalShifts = 0, totalLateEvents = 0, totalEarlyEvents = 0;
+            const tableBody = document.getElementById('doctor-table-body');
+            tableBody.innerHTML = '';
+
+            let filteredDoctors = doctorsState.filter(doc => {
+                if (selectedClinic !== 'ALL' && doc.clinic !== selectedClinic) return false;
+                if (posVal !== 'ALL' && !doc.position.toLowerCase().includes(posVal.toLowerCase().split(' ')[1])) return false;
+                if (statusVal !== 'ALL' && !doc.status.toLowerCase().includes(statusVal.toLowerCase())) return false;
+                if (searchVal && !doc.name.toLowerCase().includes(searchVal)) return false;
+                return true;
+            });
+
+            let rowCount = 0;
+            filteredDoctors.forEach((doc) => {
+                const periodAtt = getDoctorPeriodAttendance(doc);
+                let attRecords = periodAtt.filter(a => dateVal === 'ALL' || a.day == dateVal);
+                if (attRecords.length === 0 && dateVal !== 'ALL') return;
+
+                let docShiftCount = 0, docLateCount = 0, docEarlyCount = 0;
+                let hasPuskesmasRule = Boolean(doc.isPuskesmas || (doc.ket && doc.ket.toLowerCase().includes('puskesmas')));
+
+                attRecords.forEach(a => {
+                    let evalRes = evaluateDayRecord(doc, a);
+                    docShiftCount += evalRes.totalSessions;
+                    docLateCount += evalRes.lateCount;
+                    docEarlyCount += evalRes.earlyCount;
+                    if (evalRes.isPuskesmas) hasPuskesmasRule = true;
+                });
+
+                if (disciplineVal === 'LATE' && docLateCount === 0) return;
+                if (disciplineVal === 'EARLY' && docEarlyCount === 0) return;
+                if (disciplineVal === 'PUSKESMAS' && !hasPuskesmasRule) return;
+                if (disciplineVal === 'NOTES' && !doc.ket) return;
+
+                rowCount++; totalDoctors++; totalShifts += docShiftCount; totalLateEvents += docLateCount; totalEarlyEvents += docEarlyCount;
+
+                const onTimeRate = docShiftCount > 0 ? Math.round(((docShiftCount - docLateCount) / docShiftCount) * 100) : 100;
+                const rateBadgeClass = onTimeRate >= 90 ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : onTimeRate >= 75 ? 'bg-amber-50 text-amber-700 border-amber-200' : 'bg-rose-50 text-rose-700 border-rose-200';
+
+                let tr = document.createElement('tr');
+                tr.className = 'hover:bg-slate-50/80 transition text-xs';
+                tr.innerHTML = `
+                    <td class="py-3 px-4 text-center font-medium text-slate-400">${rowCount}</td>
+                    <td class="py-3 px-4">
+                        <span class="font-bold text-slate-900 block text-xs">${doc.name}</span>
+                        ${hasPuskesmasRule ? `<span class="inline-block mt-0.5 px-1.5 py-0.2 rounded bg-teal-100 text-teal-800 text-[10px] font-bold">Puskesmas 16.30</span>` : ''}
+                    </td>
+                    <td class="py-3 px-4"><span class="px-2 py-0.5 rounded text-[11px] font-semibold ${doc.position.toLowerCase().includes('umum') ? 'bg-blue-50 text-blue-700 border border-blue-200' : 'bg-teal-50 text-teal-700 border border-teal-200'}">${doc.position}</span></td>
+                    <td class="py-3 px-4"><span class="px-2 py-0.5 rounded text-[11px] font-semibold ${doc.status.toLowerCase().includes('tetap') ? 'bg-slate-100 text-slate-700 border border-slate-200' : 'bg-amber-50 text-amber-700 border border-amber-200'}">${doc.status}</span></td>
+                    <td class="py-3 px-4 font-bold text-indigo-900">${doc.clinic}</td>
+                    <td class="py-3 px-4 text-center font-bold text-emerald-600">${docShiftCount} Shift</td>
+                    <td class="py-3 px-4 text-center">${docShiftCount > 0 ? `<span class="px-2 py-0.5 rounded border font-bold text-[11px] ${rateBadgeClass}">${onTimeRate}%</span>` : `<span class="text-slate-400">-</span>`}</td>
+                    <td class="py-3 px-4 text-center">${docLateCount > 0 ? `<span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 font-bold text-[11px]">${docLateCount}x Telat</span>` : `<span class="text-slate-400 font-medium">-</span>`}</td>
+                    <td class="py-3 px-4 text-center">${docEarlyCount > 0 ? `<span class="px-2 py-0.5 rounded-full bg-purple-100 text-purple-800 font-bold text-[11px]">${docEarlyCount}x Cepat</span>` : `<span class="text-slate-400 font-medium">-</span>`}</td>
+                    <td class="py-3 px-4 max-w-xs truncate text-slate-600">${doc.ket ? `<span class="text-amber-700 font-medium"><i class="fa-solid fa-note-sticky text-amber-500 mr-1"></i>${doc.ket}</span>` : '<span class="text-slate-400 italic">-</span>'}</td>
+                    <td class="py-3 px-4 text-center">
+                        <div class="flex items-center justify-center gap-1.5">
+                            <button onclick="openDetailModal(${doc.id})" class="px-2.5 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-semibold rounded-lg text-xs transition flex items-center gap-1"><i class="fa-solid fa-eye text-xs"></i> Absen</button>
+                            <button onclick="openEditDoctorModal(${doc.id})" class="px-2.5 py-1.5 bg-amber-50 hover:bg-amber-100 text-amber-700 font-semibold rounded-lg text-xs transition flex items-center gap-1"><i class="fa-solid fa-user-pen text-xs"></i> Edit</button>
+                        </div>
+                    </td>
+                `;
+                tableBody.appendChild(tr);
+            });
+
+            document.getElementById('stat-total-doctors').textContent = totalDoctors;
+            document.getElementById('stat-total-shifts').textContent = totalShifts;
+            document.getElementById('stat-total-late').textContent = totalLateEvents;
+            document.getElementById('stat-total-early').textContent = totalEarlyEvents;
+            document.getElementById('table-row-count').textContent = `Menampilkan ${rowCount} dokter`;
+            renderPerformanceCharts();
+        }
+
+        function renderFixedSchedules() {
+            const container = document.getElementById('schedule-cards-container');
+            container.innerHTML = '';
+
+            const searchVal = document.getElementById('search-schedule-input').value.toLowerCase().trim();
+            const posVal = document.getElementById('schedule-filter-position').value;
+            const dayVal = document.getElementById('schedule-filter-day').value.toLowerCase();
+
+            fixedSchedulesDataset.forEach((unit, unitIdx) => {
+                if (selectedScheduleClinic !== 'ALL' && unit.clinicName !== selectedScheduleClinic) return;
+
+                let mappedSchedules = unit.schedules.map((sch, rowIdx) => ({ ...sch, _origRowIdx: rowIdx }));
+                let filteredSchedules = mappedSchedules.filter(sch => {
+                    if (posVal !== 'ALL' && !sch.category.toLowerCase().includes(posVal.toLowerCase())) return false;
+                    if (searchVal) {
+                        let matchName = sch.category.toLowerCase().includes(searchVal) || sch.senin.toLowerCase().includes(searchVal) || sch.selasa.toLowerCase().includes(searchVal) || sch.rabu.toLowerCase().includes(searchVal) || sch.kamis.toLowerCase().includes(searchVal) || sch.jumat.toLowerCase().includes(searchVal) || sch.sabtu.toLowerCase().includes(searchVal) || sch.minggu.toLowerCase().includes(searchVal);
+                        if (!matchName) return false;
+                    }
+                    return true;
+                });
+
+                if (filteredSchedules.length === 0) return;
+
+                let cardHtml = `
+                    <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+                        <div class="px-6 py-4 bg-slate-900 text-white flex flex-wrap items-center justify-between gap-2">
+                            <div class="flex items-center space-x-3">
+                                <div class="w-8 h-8 bg-indigo-600 rounded-lg flex items-center justify-center font-bold text-sm"><i class="fa-solid fa-hospital"></i></div>
+                                <h3 class="font-bold text-base tracking-wide">${unit.clinicName}</h3>
+                            </div>
+                            <div class="flex items-center gap-2">
+                                <span class="text-xs px-2.5 py-1 bg-indigo-800 text-indigo-200 rounded-md font-semibold">${filteredSchedules.length} Jadwal Layanan</span>
+                                <button onclick="openEditScheduleModal(${unitIdx}, -1)" class="px-3 py-1 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold rounded-md transition flex items-center gap-1 shadow-sm"><i class="fa-solid fa-plus"></i> Tambah Jadwal</button>
+                            </div>
+                        </div>
+                        <div class="overflow-x-auto custom-scrollbar">
+                            <table class="w-full text-left text-xs border-collapse">
+                                <thead>
+                                    <tr class="bg-slate-100 text-slate-700 font-bold border-b border-slate-200 uppercase tracking-wider text-[11px]">
+                                        <th class="py-3 px-4">Spesialisasi / Poli</th>
+                                        <th class="py-3 px-4">Jam Praktik</th>
+                                        <th class="py-3 px-3 ${dayVal === 'senin' ? 'bg-indigo-100 text-indigo-900' : ''}">Senin</th>
+                                        <th class="py-3 px-3 ${dayVal === 'selasa' ? 'bg-indigo-100 text-indigo-900' : ''}">Selasa</th>
+                                        <th class="py-3 px-3 ${dayVal === 'rabu' ? 'bg-indigo-100 text-indigo-900' : ''}">Rabu</th>
+                                        <th class="py-3 px-3 ${dayVal === 'kamis' ? 'bg-indigo-100 text-indigo-900' : ''}">Kamis</th>
+                                        <th class="py-3 px-3 ${dayVal === 'jumat' ? 'bg-indigo-100 text-indigo-900' : ''}">Jumat</th>
+                                        <th class="py-3 px-3 ${dayVal === 'sabtu' ? 'bg-indigo-100 text-indigo-900' : ''}">Sabtu</th>
+                                        <th class="py-3 px-3 ${dayVal === 'minggu' ? 'bg-indigo-100 text-indigo-900' : ''}">Minggu</th>
+                                        <th class="py-3 px-3 text-center">Aksi</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="divide-y divide-slate-100">
+                `;
+
+                filteredSchedules.forEach(s => {
+                    cardHtml += `
+                        <tr class="hover:bg-slate-50 transition text-xs">
+                            <td class="py-3.5 px-4 font-bold text-slate-900"><span class="px-2 py-0.5 rounded text-[11px] ${s.category.includes('Umum') ? 'bg-blue-50 text-blue-700 border border-blue-200' : s.category.includes('Gigi') ? 'bg-teal-50 text-teal-700 border border-teal-200' : 'bg-purple-50 text-purple-700 border border-purple-200'}">${s.category}</span></td>
+                            <td class="py-3.5 px-4 font-semibold text-slate-600 whitespace-nowrap">${s.time}</td>
+                            <td class="py-3.5 px-3 font-medium ${s.senin.includes('Libur') || s.senin === '-' ? 'text-slate-300' : 'text-slate-800 font-semibold'} ${dayVal === 'senin' ? 'bg-indigo-50/70' : ''}">${s.senin}</td>
+                            <td class="py-3.5 px-3 font-medium ${s.selasa.includes('Libur') || s.selasa === '-' ? 'text-slate-300' : 'text-slate-800 font-semibold'} ${dayVal === 'selasa' ? 'bg-indigo-50/70' : ''}">${s.selasa}</td>
+                            <td class="py-3.5 px-3 font-medium ${s.rabu.includes('Libur') || s.rabu === '-' ? 'text-slate-300' : 'text-slate-800 font-semibold'} ${dayVal === 'rabu' ? 'bg-indigo-50/70' : ''}">${s.rabu}</td>
+                            <td class="py-3.5 px-3 font-medium ${s.kamis.includes('Libur') || s.kamis === '-' ? 'text-slate-300' : 'text-slate-800 font-semibold'} ${dayVal === 'kamis' ? 'bg-indigo-50/70' : ''}">${s.kamis}</td>
+                            <td class="py-3.5 px-3 font-medium ${s.jumat.includes('Libur') || s.jumat === '-' ? 'text-slate-300' : 'text-slate-800 font-semibold'} ${dayVal === 'jumat' ? 'bg-indigo-50/70' : ''}">${s.jumat}</td>
+                            <td class="py-3.5 px-3 font-medium ${s.sabtu.includes('Libur') || s.sabtu === '-' ? 'text-slate-300' : 'text-slate-800 font-semibold'} ${dayVal === 'sabtu' ? 'bg-indigo-50/70' : ''}">${s.sabtu}</td>
+                            <td class="py-3.5 px-3 font-medium ${s.minggu.includes('Libur') || s.minggu === '-' ? 'text-slate-300' : 'text-slate-800 font-semibold'} ${dayVal === 'minggu' ? 'bg-indigo-50/70' : ''}">${s.minggu}</td>
+                            <td class="py-3.5 px-3 text-center"><button onclick="openEditScheduleModal(${unitIdx}, ${s._origRowIdx})" class="px-2.5 py-1.5 bg-amber-50 hover:bg-amber-100 text-amber-700 font-semibold rounded-lg text-xs transition inline-flex items-center gap-1 border border-amber-200"><i class="fa-solid fa-pen"></i> Edit</button></td>
+                        </tr>
+                    `;
+                });
+
+                cardHtml += `</tbody></table></div></div>`;
+                container.innerHTML += cardHtml;
+            });
+
+            if (container.innerHTML === '') {
+                container.innerHTML = `<div class="bg-white p-8 rounded-xl border border-slate-200 text-center text-slate-500"><i class="fa-solid fa-calendar-xmark text-3xl text-slate-300 mb-2"></i><p class="font-medium text-xs">Jadwal tidak ditemukan berdasarkan filter yang dipilih.</p></div>`;
+            }
+        }
+
+        // ==================== CRUD JADWAL TETAP PRAKTIK ====================
+        function openEditScheduleModal(unitIdx, rowIdx) {
+            const unitSelect = document.getElementById('edit-sched-unit-select');
+            unitSelect.innerHTML = '';
+            fixedSchedulesDataset.forEach((u, idx) => {
+                const opt = document.createElement('option');
+                opt.value = idx;
+                opt.textContent = u.clinicName;
+                unitSelect.appendChild(opt);
+            });
+
+            document.getElementById('edit-sched-unit-idx').value = unitIdx;
+            document.getElementById('edit-sched-row-idx').value = rowIdx;
+            unitSelect.value = unitIdx;
+
+            const modalTitle = document.getElementById('edit-schedule-modal-title');
+            const deleteBtn = document.getElementById('btn-delete-schedule-row');
+
+            if (rowIdx === -1) {
+                modalTitle.innerHTML = `<i class="fa-solid fa-calendar-plus text-emerald-600"></i> Tambah Jadwal Tetap Baru`;
+                deleteBtn.classList.add('hidden');
+                unitSelect.disabled = false;
+                document.getElementById('edit-sched-category').value = 'Gigi';
+                document.getElementById('edit-sched-time').value = '09.00 - 13.00 (Pagi)';
+                ['senin','selasa','rabu','kamis','jumat','sabtu'].forEach(d => document.getElementById(`edit-sched-${d}`).value = '-');
+                document.getElementById('edit-sched-minggu').value = 'Libur';
+            } else {
+                const row = fixedSchedulesDataset[unitIdx].schedules[rowIdx];
+                modalTitle.innerHTML = `<i class="fa-solid fa-calendar-pen text-indigo-600"></i> Edit Jadwal Tetap Praktik`;
+                deleteBtn.classList.remove('hidden');
+                unitSelect.disabled = true;
+                document.getElementById('edit-sched-category').value = row.category || '';
+                document.getElementById('edit-sched-time').value = row.time || '';
+                ['senin','selasa','rabu','kamis','jumat','sabtu'].forEach(d => document.getElementById(`edit-sched-${d}`).value = row[d] || '-');
+                document.getElementById('edit-sched-minggu').value = row.minggu || 'Libur';
+            }
+            document.getElementById('edit-schedule-modal').classList.remove('hidden');
+        }
+
+        function closeEditScheduleModal() { document.getElementById('edit-schedule-modal').classList.add('hidden'); }
+
+        function saveFixedScheduleEntry(e) {
+            e.preventDefault();
+            const origUnitIdx = parseInt(document.getElementById('edit-sched-unit-idx').value, 10);
+            const rowIdx = parseInt(document.getElementById('edit-sched-row-idx').value, 10);
+            const targetUnitIdx = parseInt(document.getElementById('edit-sched-unit-select').value, 10);
+
+            const scheduleObj = {
+                category: document.getElementById('edit-sched-category').value.trim(),
+                time: document.getElementById('edit-sched-time').value.trim(),
+                senin: document.getElementById('edit-sched-senin').value.trim() || '-',
+                selasa: document.getElementById('edit-sched-selasa').value.trim() || '-',
+                rabu: document.getElementById('edit-sched-rabu').value.trim() || '-',
+                kamis: document.getElementById('edit-sched-kamis').value.trim() || '-',
+                jumat: document.getElementById('edit-sched-jumat').value.trim() || '-',
+                sabtu: document.getElementById('edit-sched-sabtu').value.trim() || '-',
+                minggu: document.getElementById('edit-sched-minggu').value.trim() || 'Libur'
+            };
+
+            if (rowIdx === -1) fixedSchedulesDataset[targetUnitIdx].schedules.push(scheduleObj);
+            else fixedSchedulesDataset[origUnitIdx].schedules[rowIdx] = scheduleObj;
+
+            localStorage.setItem('medika_schedules_data', JSON.stringify(fixedSchedulesDataset));
+            localStorage.setItem('medika_sync_source', 'Edit Manual (Lokal)');
+            localStorage.setItem('medika_sync_time', new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }));
+
+            closeEditScheduleModal();
+            renderFixedSchedules();
+            renderAuditCrossCheck();
+            renderPerformanceCharts();
+            updateSyncStatusUI();
+            showToast(rowIdx === -1 ? 'Jadwal baru berhasil ditambahkan!' : 'Perubahan jadwal tetap berhasil disimpan!');
+        }
+
+        function deleteFixedScheduleEntry() {
+            const unitIdx = parseInt(document.getElementById('edit-sched-unit-idx').value, 10);
+            const rowIdx = parseInt(document.getElementById('edit-sched-row-idx').value, 10);
+            if (rowIdx < 0) return;
+            fixedSchedulesDataset[unitIdx].schedules.splice(rowIdx, 1);
+            localStorage.setItem('medika_schedules_data', JSON.stringify(fixedSchedulesDataset));
+            closeEditScheduleModal();
+            renderFixedSchedules();
+            renderAuditCrossCheck();
+            renderPerformanceCharts();
+            showToast('Baris jadwal berhasil dihapus.');
+        }
+
+        // ==================== MODALS ABSENSI & PROFIL DOKTER ====================
+        function openDetailModal(docId) {
+            const doc = doctorsState.find(d => d.id === docId);
+            if (!doc) return;
+            const fullPeriod = `${monthNames[selectedMonth]} ${selectedYear}`;
+            document.getElementById('modal-doc-name').textContent = doc.name;
+            document.getElementById('modal-clinic-badge').textContent = `Klinik ${doc.clinic}`;
+            document.getElementById('modal-doc-sub').textContent = `${doc.position} • Status: ${doc.status}`;
+            document.getElementById('modal-period-label').textContent = monthNames[selectedMonth];
+            document.getElementById('modal-history-period').textContent = fullPeriod;
+            document.getElementById('modal-general-note').textContent = doc.ket || 'Tidak ada catatan khusus.';
+
+            const puskBadge = document.getElementById('modal-pusk-badge');
+            if (doc.isPuskesmas || (doc.ket && doc.ket.toLowerCase().includes('puskesmas'))) puskBadge.classList.remove('hidden');
+            else puskBadge.classList.add('hidden');
+
+            document.getElementById('modal-add-shift-btn').onclick = () => { closeDetailModal(); openAddAttendanceModal(doc.id); };
+            document.getElementById('modal-edit-doctor-btn').onclick = () => { closeDetailModal(); openEditDoctorModal(doc.id); };
+
+            const attList = [...getDoctorPeriodAttendance(doc)].sort((a, b) => a.day - b.day);
+            let totalShift = 0, lateShift = 0, earlyShift = 0;
+            const tbody = document.getElementById('modal-attendance-rows');
+            tbody.innerHTML = '';
+
+            if (attList.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="5" class="py-6 text-center text-slate-400 italic text-xs">Belum ada log kehadiran pada ${fullPeriod}.</td></tr>`;
+            } else {
+                attList.forEach(item => {
+                    const evalRes = evaluateDayRecord(doc, item);
+                    totalShift += evalRes.totalSessions;
+                    lateShift += evalRes.lateCount;
+                    earlyShift += evalRes.earlyCount;
+
+                    let badges = [];
+                    if (evalRes.lateCount > 0) badges.push(`<span class="px-2 py-0.5 rounded bg-amber-100 text-amber-800 font-bold text-[10px]">Terlambat</span>`);
+                    if (evalRes.earlyCount > 0) badges.push(`<span class="px-2 py-0.5 rounded bg-purple-100 text-purple-800 font-bold text-[10px]">Pulang Cepat</span>`);
+                    if (badges.length === 0) badges.push(`<span class="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold text-[10px]">Tepat Waktu</span>`);
+
+                    const tr = document.createElement('tr');
+                    tr.className = 'text-xs hover:bg-slate-50';
+                    tr.innerHTML = `
+                        <td class="py-2.5 px-3 font-semibold text-slate-800">${item.day} ${shortMonthNames[selectedMonth]} ${selectedYear}</td>
+                        <td class="py-2.5 px-3 text-center font-mono font-semibold text-slate-700">${item.datang || '-'}</td>
+                        <td class="py-2.5 px-3 text-center font-mono font-semibold text-slate-700">${item.pulang || '-'}</td>
+                        <td class="py-2.5 px-3 flex flex-wrap gap-1">${badges.join('')}</td>
+                        <td class="py-2.5 px-3 text-center">
+                            <button onclick="openEditEntryModal(${doc.id}, ${item.day})" class="text-indigo-600 hover:text-indigo-800 font-semibold mr-2"><i class="fa-solid fa-pen"></i></button>
+                            <button onclick="deleteAttendanceEntry(${doc.id}, ${item.day})" class="text-rose-500 hover:text-rose-700 font-semibold"><i class="fa-solid fa-trash"></i></button>
+                        </td>
+                    `;
+                    tbody.appendChild(tr);
+                });
+            }
+
+            document.getElementById('modal-shift-count').textContent = `${totalShift} Shift`;
+            document.getElementById('modal-late-count').textContent = `${lateShift} Shift`;
+            document.getElementById('modal-early-count').textContent = `${earlyShift} Shift`;
+            document.getElementById('detail-modal').classList.remove('hidden');
+        }
+
+        function closeDetailModal() { document.getElementById('detail-modal').classList.add('hidden'); }
+
+        function openEditDoctorModal(docId) {
+            const doc = doctorsState.find(d => d.id === docId);
+            if (!doc) return;
+            document.getElementById('edit-profile-doc-id').value = doc.id;
+            document.getElementById('edit-profile-name').value = doc.name;
+            document.getElementById('edit-profile-position').value = doc.position;
+            document.getElementById('edit-profile-status').value = doc.status;
+            document.getElementById('edit-profile-clinic').value = doc.clinic;
+            document.getElementById('edit-profile-puskesmas').checked = Boolean(doc.isPuskesmas);
+            document.getElementById('edit-profile-ket').value = doc.ket || '';
+            document.getElementById('edit-doctor-modal').classList.remove('hidden');
+        }
+
+        function closeEditDoctorModal() { document.getElementById('edit-doctor-modal').classList.add('hidden'); }
+
+        function saveDoctorProfile(e) {
+            e.preventDefault();
+            const docId = parseInt(document.getElementById('edit-profile-doc-id').value, 10);
+            const doc = doctorsState.find(d => d.id === docId);
+            if (!doc) return;
+            doc.name = document.getElementById('edit-profile-name').value.trim();
+            doc.position = document.getElementById('edit-profile-position').value;
+            doc.status = document.getElementById('edit-profile-status').value;
+            doc.clinic = document.getElementById('edit-profile-clinic').value;
+            doc.isPuskesmas = document.getElementById('edit-profile-puskesmas').checked;
+            doc.ket = document.getElementById('edit-profile-ket').value.trim();
+            persistDoctorsState();
+            closeEditDoctorModal();
+            renderApp();
+            renderAuditCrossCheck();
+            showToast(`Profil ${doc.name} berhasil diperbarui.`);
+        }
+
+        function openEditEntryModal(docId, day) {
+            const doc = doctorsState.find(d => d.id === docId);
+            if (!doc) return;
+            const entry = getDoctorPeriodAttendance(doc).find(a => a.day === day);
+            if (!entry) return;
+            document.getElementById('edit-doc-id').value = docId;
+            document.getElementById('edit-day').value = day;
+            document.getElementById('edit-doc-info').value = `${doc.name} — ${day} ${monthNames[selectedMonth]} ${selectedYear}`;
+            document.getElementById('edit-datang').value = entry.datang || '';
+            document.getElementById('edit-pulang').value = entry.pulang || '';
+            document.getElementById('edit-is-puskesmas').checked = Boolean(entry.isPuskesmas || doc.isPuskesmas);
+            document.getElementById('edit-ket').value = doc.ket || '';
+            document.getElementById('edit-entry-modal').classList.remove('hidden');
+        }
+
+        function closeEditEntryModal() { document.getElementById('edit-entry-modal').classList.add('hidden'); }
+
+        function saveAttendanceEntry(e) {
+            e.preventDefault();
+            const docId = parseInt(document.getElementById('edit-doc-id').value, 10);
+            const day = parseInt(document.getElementById('edit-day').value, 10);
+            const doc = doctorsState.find(d => d.id === docId);
+            if (!doc) return;
+            const entry = getDoctorPeriodAttendance(doc).find(a => a.day === day);
+            if (entry) {
+                entry.datang = document.getElementById('edit-datang').value.trim();
+                entry.pulang = document.getElementById('edit-pulang').value.trim();
+                entry.isPuskesmas = document.getElementById('edit-is-puskesmas').checked;
+            }
+            doc.ket = document.getElementById('edit-ket').value.trim();
+            persistDoctorsState();
+            closeEditEntryModal();
+            openDetailModal(docId);
+            renderApp();
+            renderAuditCrossCheck();
+            showToast('Jam kehadiran berhasil disimpan.');
+        }
+
+        function deleteAttendanceEntry(docId, day) {
+            const doc = doctorsState.find(d => d.id === docId);
+            if (!doc) return;
+            const key = getPeriodKey();
+            doc.attendanceByPeriod[key] = getDoctorPeriodAttendance(doc).filter(a => a.day !== day);
+            persistDoctorsState();
+            openDetailModal(docId);
+            renderApp();
+            renderAuditCrossCheck();
+            showToast(`Log tanggal ${day} dihapus.`);
+        }
+
+        function openAddAttendanceModal(preselectDocId = null) {
+            const fullPeriod = `${monthNames[selectedMonth]} ${selectedYear}`;
+            document.getElementById('add-modal-period-label').textContent = fullPeriod;
+
+            const docSelect = document.getElementById('add-att-doc-id');
+            docSelect.innerHTML = '';
+            [...doctorsState].sort((a, b) => a.name.localeCompare(b.name)).forEach(d => {
+                const opt = document.createElement('option');
+                opt.value = d.id;
+                opt.textContent = `${d.name} (${d.clinic} - ${d.position})`;
+                docSelect.appendChild(opt);
+            });
+            if (preselectDocId) docSelect.value = preselectDocId;
+
+            const daySelect = document.getElementById('add-att-day');
+            daySelect.innerHTML = '';
+            const daysInMonth = getDaysInMonth(selectedMonth, selectedYear);
+            for (let i = 1; i <= daysInMonth; i++) {
+                const opt = document.createElement('option');
+                opt.value = i;
+                opt.textContent = `Tanggal ${i} ${monthNames[selectedMonth]} ${selectedYear}`;
+                daySelect.appendChild(opt);
+            }
+            document.getElementById('add-attendance-modal').classList.remove('hidden');
+        }
+
+        function closeAddAttendanceModal() { document.getElementById('add-attendance-modal').classList.add('hidden'); }
+
+        function saveNewAttendance(e) {
+            e.preventDefault();
+            const docId = parseInt(document.getElementById('add-att-doc-id').value, 10);
+            const day = parseInt(document.getElementById('add-att-day').value, 10);
+            const datang = document.getElementById('add-att-datang').value.trim();
+            const pulang = document.getElementById('add-att-pulang').value.trim();
+            const isPuskesmas = document.getElementById('add-att-puskesmas').checked;
+
+            const doc = doctorsState.find(d => d.id === docId);
+            if (!doc) return;
+            const list = getDoctorPeriodAttendance(doc);
+            const existing = list.find(a => a.day === day);
+            if (existing) {
+                existing.datang = datang;
+                existing.pulang = pulang;
+                existing.isPuskesmas = isPuskesmas;
+            } else {
+                list.push({ day, datang, pulang, isPuskesmas });
+            }
+            persistDoctorsState();
+            closeAddAttendanceModal();
+            renderApp();
+            renderAuditCrossCheck();
+            showToast(`Shift ${doc.name} tanggal ${day} berhasil ditambahkan.`);
+        }
+
+        function persistDoctorsState() {
+            localStorage.setItem('medika_doctors_data', JSON.stringify(doctorsState));
+            localStorage.setItem('medika_sync_source', 'Edit Manual (Lokal)');
+            localStorage.setItem('medika_sync_time', new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }));
+            updateSyncStatusUI();
+        }
+
+        // ==================== PARSER & SINKRONISASI EXCEL / GOOGLE SHEETS ====================
+        function openSyncModal(defaultTab = 'absen') {
+            document.getElementById('sync-absen-target-period').textContent = `${monthNames[selectedMonth]} ${selectedYear}`;
+            document.getElementById('gsheet-absen-url').value = localStorage.getItem('medika_absen_gsheet_url') || '';
+            document.getElementById('gsheet-csv-url').value = localStorage.getItem('medika_jadwal_gsheet_url') || '';
+            switchSyncSubtab(defaultTab);
+            document.getElementById('sync-modal').classList.remove('hidden');
+        }
+
+        function closeSyncModal() { document.getElementById('sync-modal').classList.add('hidden'); }
+
+        function switchSyncSubtab(tab) {
+            const btnAbsen = document.getElementById('sync-subtab-absen');
+            const btnJadwal = document.getElementById('sync-subtab-jadwal');
+            const panelAbsen = document.getElementById('sync-panel-absen');
+            const panelJadwal = document.getElementById('sync-panel-jadwal');
+
+            const activeCls = "py-2 px-3 rounded-lg text-xs font-bold transition bg-white text-emerald-800 shadow-sm flex items-center justify-center gap-1.5";
+            const inactiveCls = "py-2 px-3 rounded-lg text-xs font-bold transition text-slate-600 hover:text-slate-900 flex items-center justify-center gap-1.5";
+
+            if (tab === 'absen') {
+                btnAbsen.className = activeCls;
+                btnJadwal.className = inactiveCls;
+                panelAbsen.classList.remove('hidden');
+                panelJadwal.classList.add('hidden');
+            } else {
+                btnJadwal.className = activeCls.replace('text-emerald-800', 'text-indigo-800');
+                btnAbsen.className = inactiveCls;
+                panelJadwal.classList.remove('hidden');
+                panelAbsen.classList.add('hidden');
+            }
+        }
+
+        function convertGoogleSheetUrlToCsv(url) {
+            const match = url.match(/\/spreadsheets\/d\/([a-zA-Z0-9-_]+)/);
+            if (!match) return url;
+            const sheetId = match[1];
+            const gidMatch = url.match(/[#&?]gid=([0-9]+)/);
+            const gidParam = gidMatch ? `&gid=${gidMatch[1]}` : '';
+            return `https://docs.google.com/spreadsheets/d/${sheetId}/export?format=csv${gidParam}`;
+        }
+
+        function parseAttendanceMatrixRows(rows) {
+            if (!rows || rows.length < 3) return [];
+            let headerRowIdx = -1;
+            for (let r = 0; r < Math.min(rows.length, 10); r++) {
+                const rowStr = rows[r].map(c => String(c || '').toLowerCase().trim());
+                if (rowStr.includes('nama') && (rowStr.includes('poli') || rowStr.includes('klinik'))) {
+                    headerRowIdx = r;
+                    break;
+                }
+            }
+            if (headerRowIdx === -1) return [];
+
+            const hRow1 = rows[headerRowIdx].map(c => String(c || '').trim());
+            const idxNama = hRow1.findIndex(h => h.toLowerCase() === 'nama');
+            const idxPoli = hRow1.findIndex(h => h.toLowerCase() === 'poli');
+            const idxStatus = hRow1.findIndex(h => h.toLowerCase() === 'status');
+            const idxKlinik = hRow1.findIndex(h => h.toLowerCase() === 'klinik');
+            const idxKet = hRow1.findIndex(h => h.toLowerCase().includes('ket'));
+
+            const dayColMap = [];
+            for (let c = 0; c < hRow1.length; c++) {
+                const dayNum = parseInt(hRow1[c], 10);
+                if (!isNaN(dayNum) && dayNum >= 1 && dayNum <= 31) {
+                    dayColMap.push({ day: dayNum, datangCol: c, pulangCol: c + 1 });
+                }
+            }
+
+            const parsedDocs = [];
+            let autoId = 100;
+            for (let r = headerRowIdx + 2; r < rows.length; r++) {
+                const row = rows[r];
+                if (!row) continue;
+                const name = String(row[idxNama] || '').trim();
+                if (!name) continue;
+
+                const position = idxPoli >= 0 ? String(row[idxPoli] || 'Dokter Umum').trim() : 'Dokter Umum';
+                const status = idxStatus >= 0 ? String(row[idxStatus] || 'Tetap').trim() : 'Tetap';
+                const clinic = idxKlinik >= 0 ? String(row[idxKlinik] || 'CKG').trim().toUpperCase() : 'CKG';
+                const ket = idxKet >= 0 ? String(row[idxKet] || '').trim() : '';
+                const isPuskesmas = ket.toLowerCase().includes('puskesmas');
+
+                const attendance = [];
+                dayColMap.forEach(dc => {
+                    const datang = String(row[dc.datangCol] || '').trim();
+                    const pulang = String(row[dc.pulangCol] || '').trim();
+                    if (datang || pulang) {
+                        attendance.push({ day: dc.day, datang, pulang, isPuskesmas });
+                    }
+                });
+
+                parsedDocs.push({
+                    id: autoId++,
+                    name,
+                    position,
+                    status,
+                    clinic,
+                    ket,
+                    isPuskesmas,
+                    attendance
+                });
+            }
+            return parsedDocs;
+        }
+
+        function applyImportedAttendance(parsedDocs, sourceLabel) {
+            if (!parsedDocs || parsedDocs.length === 0) {
+                showToast('Format kolom absensi tidak dikenali. Silakan gunakan Template Excel Absensi.', true);
+                return;
+            }
+            const key = getPeriodKey();
+            parsedDocs.forEach(imp => {
+                let existing = doctorsState.find(d => d.name.toLowerCase() === imp.name.toLowerCase() && d.clinic.toUpperCase() === imp.clinic.toUpperCase());
+                if (existing) {
+                    existing.position = imp.position;
+                    existing.status = imp.status;
+                    existing.ket = imp.ket || existing.ket;
+                    existing.isPuskesmas = imp.isPuskesmas || existing.isPuskesmas;
+                    if (!existing.attendanceByPeriod) existing.attendanceByPeriod = {};
+                    existing.attendanceByPeriod[key] = imp.attendance;
+                } else {
+                    imp.attendanceByPeriod = { [key]: imp.attendance };
+                    doctorsState.push(imp);
+                }
+            });
+
+            localStorage.setItem('medika_doctors_data', JSON.stringify(doctorsState));
+            localStorage.setItem('medika_sync_source', sourceLabel);
+            localStorage.setItem('medika_sync_time', new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }));
+            updateSyncStatusUI();
+            renderApp();
+            renderAuditCrossCheck();
+            showToast(`Berhasil mengimpor ${parsedDocs.length} data dokter untuk ${monthNames[selectedMonth]} ${selectedYear}!`);
+        }
+
+        function handleLocalAbsenExcelUpload(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (evt) => {
+                const wb = XLSX.read(evt.target.result, { type: 'binary' });
+                const ws = wb.Sheets[wb.SheetNames[0]];
+                const rows = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
+                const parsed = parseAttendanceMatrixRows(rows);
+                applyImportedAttendance(parsed, `Excel Lokal (${file.name})`);
+                closeSyncModal();
+            };
+            reader.readAsBinaryString(file);
+        }
+
+        async function connectAbsenGoogleSheet() {
+            const url = document.getElementById('gsheet-absen-url').value.trim();
+            if (!url) { showToast('Masukkan link Google Sheets terlebih dahulu.', true); return; }
+            localStorage.setItem('medika_absen_gsheet_url', url);
+            try {
+                const csvUrl = convertGoogleSheetUrlToCsv(url);
+                const resp = await fetch(csvUrl);
+                if (!resp.ok) throw new Error('Gagal mengakses Google Sheets');
+                const csvText = await resp.text();
+                const wb = XLSX.read(csvText, { type: 'string' });
+                const ws = wb.Sheets[wb.SheetNames[0]];
+                const rows = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
+                const parsed = parseAttendanceMatrixRows(rows);
+                applyImportedAttendance(parsed, 'Google Sheets (Absensi)');
+                closeSyncModal();
+            } catch (err) {
+                showToast('Gagal mengambil data Google Sheets. Pastikan akses link disetel ke "Siapa saja yang memiliki link".', true);
+            }
+        }
+
+        function disconnectAbsenGoogleSheet() {
+            localStorage.removeItem('medika_absen_gsheet_url');
+            document.getElementById('gsheet-absen-url').value = '';
+            showToast('Koneksi Google Sheets Absensi diputuskan.');
+        }
+
+        function parseJadwalMatrixRows(rows) {
+            const units = [];
+            let currentUnit = null;
+            let lastCategory = 'Umum';
+
+            const detectCode = (title) => {
+                const t = title.toUpperCase();
+                if (t.includes('CKG') || t.includes('CAKUNG')) return 'CKG';
+                if (t.includes('CTM') || t.includes('CITRA')) return 'CTM';
+                if (t.includes('MGM')) return 'MGM24';
+                if (t.includes('MJ') || t.includes('JATINEGARA')) return 'MJ';
+                if (t.includes('MM') || t.includes('MITRA MEDIKA')) return 'MM';
+                if (t.includes('PM') || t.includes('PRIMA')) return 'PM';
+                if (t.includes('PRATAMA')) return 'PRATAMA';
+                return title.replace(/[^A-Z0-9]/g, '').substring(0, 8) || 'KLINIK';
+            };
+
+            for (let r = 0; r < rows.length; r++) {
+                const row = rows[r].map(c => String(c || '').trim());
+                if (row.every(c => !c)) continue;
+
+                const firstCell = row[0];
+                const nonEmptyCount = row.filter(Boolean).length;
+
+                if (nonEmptyCount === 1 && firstCell.toLowerCase().includes('klinik')) {
+                    currentUnit = { clinicName: firstCell, code: detectCode(firstCell), schedules: [] };
+                    units.push(currentUnit);
+                    continue;
+                }
+
+                if (firstCell.toLowerCase() === 'dokter' && row[1].toLowerCase().includes('jam')) {
+                    continue;
+                }
+
+                if (currentUnit && row[1]) {
+                    if (firstCell) lastCategory = firstCell;
+                    currentUnit.schedules.push({
+                        category: lastCategory,
+                        time: row[1],
+                        senin: row[2] || '-',
+                        selasa: row[3] || '-',
+                        rabu: row[4] || '-',
+                        kamis: row[5] || '-',
+                        jumat: row[6] || '-',
+                        sabtu: row[7] || '-',
+                        minggu: row[8] || 'Libur'
+                    });
+                }
+            }
+            return units;
+        }
+
+        function applyImportedSchedules(units, sourceLabel) {
+            if (!units || units.length === 0) {
+                showToast('Format file Jadwal Tetap tidak dikenali. Silakan unduh Template Excel Jadwal.', true);
+                return;
+            }
+            fixedSchedulesDataset = units;
+            localStorage.setItem('medika_schedules_data', JSON.stringify(fixedSchedulesDataset));
+            localStorage.setItem('medika_sync_source', sourceLabel);
+            localStorage.setItem('medika_sync_time', new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }));
+            updateSyncStatusUI();
+            initFilters();
+            renderFixedSchedules();
+            renderAuditCrossCheck();
+            renderPerformanceCharts();
+            showToast(`Berhasil mengimpor jadwal tetap untuk ${units.length} unit klinik!`);
+        }
+
+        function handleLocalExcelUpload(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (evt) => {
+                const wb = XLSX.read(evt.target.result, { type: 'binary' });
+                const ws = wb.Sheets[wb.SheetNames[0]];
+                const rows = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
+                const units = parseJadwalMatrixRows(rows);
+                applyImportedSchedules(units, `Excel Lokal (${file.name})`);
+                closeSyncModal();
+            };
+            reader.readAsBinaryString(file);
+        }
+
+        async function connectGoogleSheet() {
+            const url = document.getElementById('gsheet-csv-url').value.trim();
+            if (!url) { showToast('Masukkan link Google Sheets Jadwal terlebih dahulu.', true); return; }
+            localStorage.setItem('medika_jadwal_gsheet_url', url);
+            try {
+                const csvUrl = convertGoogleSheetUrlToCsv(url);
+                const resp = await fetch(csvUrl);
+                if (!resp.ok) throw new Error('Gagal mengakses Google Sheets');
+                const csvText = await resp.text();
+                const wb = XLSX.read(csvText, { type: 'string' });
+                const ws = wb.Sheets[wb.SheetNames[0]];
+                const rows = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
+                const units = parseJadwalMatrixRows(rows);
+                applyImportedSchedules(units, 'Google Sheets (Jadwal)');
+                closeSyncModal();
+            } catch (err) {
+                showToast('Gagal mengambil data Google Sheets Jadwal. Pastikan link bersifat publik.', true);
+            }
+        }
+
+        function disconnectGoogleSheet() {
+            localStorage.removeItem('medika_jadwal_gsheet_url');
+            document.getElementById('gsheet-csv-url').value = '';
+            showToast('Koneksi Google Sheets Jadwal diputuskan.');
+        }
+
+        function updateSyncStatusUI() {
+            const src = localStorage.getItem('medika_sync_source') || 'Data Bawaan Sistem';
+            const time = localStorage.getItem('medika_sync_time');
+            const label = time ? `${src} • Update ${time}` : src;
+            document.getElementById('sync-status-text').textContent = label;
+        }
+
+        // ==================== RESET DATA LOKAL ====================
+        function openResetModal() { document.getElementById('reset-confirm-modal').classList.remove('hidden'); }
+        function closeResetModal() { document.getElementById('reset-confirm-modal').classList.add('hidden'); }
+
+        function confirmResetData() {
+            localStorage.removeItem('medika_schedules_data');
+            localStorage.removeItem('medika_doctors_data');
+            localStorage.removeItem('medika_sync_source');
+            localStorage.removeItem('medika_sync_time');
+            fixedSchedulesDataset = JSON.parse(JSON.stringify(defaultFixedSchedulesDataset));
+            doctorsState = JSON.parse(JSON.stringify(rawDoctorDataset));
+            ensureMultiPeriodStructure();
+            closeResetModal();
+            initFilters();
+            renderApp();
+            renderFixedSchedules();
+            renderAuditCrossCheck();
+            updateSyncStatusUI();
+            showToast('Seluruh data berhasil direset ke kondisi bawaan awal.');
+        }
+
+        // ==================== INISIALISASI HALAMAN ====================
+        window.addEventListener('DOMContentLoaded', () => {
+            initFilters();
+            renderApp();
+            renderFixedSchedules();
+            renderAuditCrossCheck();
+            updateSyncStatusUI();
+        });
+    </script>
+</body>
+</html>
